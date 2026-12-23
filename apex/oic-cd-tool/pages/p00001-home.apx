@@ -1,0 +1,412 @@
+page 1 (
+    name: Início
+    alias: HOME
+    title: Início
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @active-user
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    process setup (
+        name: First setup redirect
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                if ocd_sec.needs_setup then
+                    apex_util.redirect_url(apex_page.get_url(p_page => 2));
+                end if;
+                ```
+        }
+        execution {
+            sequence: 10
+            point: beforeHeader
+        }
+    )
+
+    region kpis (
+        name: Resumo
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    procedure kpi(p_value number, p_label varchar2, p_page number) is
+                    begin
+                        htp.p('<a class="ocd-kpi" href="' || apex_escape.html_attribute(apex_page.get_url(p_page => p_page))
+                              || '"><b>' || p_value || '</b><span>' || apex_escape.html(p_label) || '</span></a>');
+                    end;
+                begin
+                    htp.p('<div class="ocd-kpis">');
+                    for r in (select count(*) n from ocd_v_user_projects) loop
+                        kpi(r.n, 'projetos', 1);
+                    end loop;
+                    for r in (select count(*) n from ocd_v_reviews v
+                               where v.status = 'OPEN' and v.project_id in (select project_id from ocd_v_user_projects)) loop
+                        kpi(r.n, 'revisões abertas', 60);
+                    end loop;
+                    for r in (select count(*) n, count(case when d.status = 'FAILED' then 1 end) f
+                                from ocd_v_deployments d
+                               where d.project_id in (select project_id from ocd_v_user_projects)
+                                 and d.started_at > systimestamp - interval '7' day) loop
+                        kpi(r.n, 'publicações em 7 dias', 71);
+                        kpi(r.f, 'falhas em 7 dias', 71);
+                    end loop;
+                    htp.p('</div>');
+                end;
+                ```
+        }
+        layout {
+            sequence: 20
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region projects (
+        name: Meus projetos
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select p.project_id, p.org_name, p.name,
+                       nvl(p.oic_project_code, 'Integrações soltas') as scope,
+                       ocd_ui.role_labels(p.my_roles) as roles
+                  from ocd_v_user_projects p
+                 order by p.org_name, p.name
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Você ainda não participa de nenhum projeto.
+        }
+
+        column PROJECT_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column NAME (
+            type: link
+            heading {
+                heading: Projeto
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            link {
+                target: {
+                    page: 20
+                    items: {
+                        P20_PROJECT: #PROJECT_ID#
+                    }
+                }
+                linkText: #NAME#
+            }
+        )
+
+        column ORG_NAME (
+            heading {
+                heading: Organização
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column SCOPE (
+            heading {
+                heading: Escopo no OIC
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column ROLES (
+            heading {
+                heading: Meus papéis
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+    )
+
+    region pending (
+        name: Aguardando a minha revisão
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select v.review_id, v.title, v.identifier, v.author_name, v.created_at, p.name as project_name
+                  from ocd_v_reviews v
+                  join ocd_v_user_projects p on p.project_id = v.project_id
+                 where v.status = 'OPEN'
+                   and v.author_id <> ocd_sec.current_user_id
+                   and ocd_sec.has_role_yn(v.project_id, 'REVIEWER:PROJECT_ADMIN') = 'Y'
+                 order by v.created_at
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhuma revisão esperando por você.
+        }
+
+        column REVIEW_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column TITLE (
+            type: link
+            heading {
+                heading: Revisão
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            link {
+                target: {
+                    page: 61
+                    items: {
+                        P61_REVIEW_ID: #REVIEW_ID#
+                    }
+                }
+                linkText: #TITLE#
+            }
+        )
+
+        column PROJECT_NAME (
+            heading {
+                heading: Projeto
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column IDENTIFIER (
+            heading {
+                heading: Artefato
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column AUTHOR_NAME (
+            heading {
+                heading: Autor
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column CREATED_AT (
+            heading {
+                heading: Aberta em
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+    )
+
+    region recent (
+        name: Publicações recentes
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select d.deployment_id, d.started_at, p.name as project_name, d.identifier,
+                       ocd_ui.stage_badge(d.stage, d.env_code) as env, ocd_ui.status_badge(d.status) as status,
+                       d.requested_by_name
+                  from ocd_v_deployments d
+                  join ocd_v_user_projects p on p.project_id = d.project_id
+                 order by d.started_at desc
+                 fetch first 8 rows only
+                ```
+        }
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhuma publicação ainda.
+        }
+
+        column DEPLOYMENT_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column STARTED_AT (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column PROJECT_NAME (
+            heading {
+                heading: Projeto
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column IDENTIFIER (
+            heading {
+                heading: Artefato
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column ENV (
+            heading {
+                heading: Ambiente
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column STATUS (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column REQUESTED_BY_NAME (
+            heading {
+                heading: Por
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+    )
+)

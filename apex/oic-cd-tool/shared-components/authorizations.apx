@@ -1,0 +1,135 @@
+authorization active-user (
+    name: Active user
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_ui.is_active_user;
+            ```
+    }
+    error {
+        errorMessage: Entre com um usuário ativo.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)
+
+authorization platform-admin (
+    name: Platform administrator
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_sec.is_platform_admin;
+            ```
+    }
+    error {
+        errorMessage: Somente o administrador da plataforma.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)
+
+authorization ctx-member (
+    name: Member of the current project
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_ui.has_ctx_role(ocd_ui.c_members);
+            ```
+    }
+    error {
+        errorMessage: Você precisa participar de um projeto para ver esta página.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)
+
+authorization ctx-project-admin (
+    name: Project administrator
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_sec.is_platform_admin or ocd_ui.has_ctx_role('PROJECT_ADMIN');
+            ```
+    }
+    error {
+        errorMessage: Somente o administrador do projeto.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)
+
+authorization ctx-writer (
+    name: Developer or release manager
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_ui.has_ctx_role('DEVELOPER:RELEASE_MANAGER');
+            ```
+    }
+    error {
+        errorMessage: Seu papel não permite criar versões nem publicar.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)
+
+authorization ctx-author (
+    name: Can open reviews
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_ui.has_ctx_role('PROJECT_ADMIN:DEVELOPER:RELEASE_MANAGER');
+            ```
+    }
+    error {
+        errorMessage: Seu papel não permite abrir revisões.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)
+
+authorization ctx-reviewer (
+    name: Reviewer
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_ui.has_ctx_role('REVIEWER:PROJECT_ADMIN');
+            ```
+    }
+    error {
+        errorMessage: Somente revisores ou o administrador do projeto.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)
+
+authorization manage-envs (
+    name: Can manage environments
+    type: plSqlFunctionBody
+    settings {
+        plsqlFunctionBody:
+            ```plsql
+            return ocd_ui.can_manage_envs;
+            ```
+    }
+    error {
+        errorMessage: Somente administradores podem gerenciar ambientes.
+    }
+    advanced {
+        evaluationType: perComponent
+    }
+)

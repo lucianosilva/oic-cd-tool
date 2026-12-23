@@ -1,0 +1,509 @@
+page 81 (
+    name: Promoção de lookup
+    alias: LOOKUP-ROWS
+    title: Promoção de lookup
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+    javaScript {
+        functionAndGlobalVariableDeclaration:
+            ```javascript
+            var ocd = {
+                rows: function () {
+                    return Array.from(document.querySelectorAll('#ocdLookupGrid tbody tr')).filter(function (tr) {
+                        return tr.querySelector('.ocd-pick');
+                    }).map(function (tr) {
+                        var inputs = Array.from(tr.querySelectorAll('input.ocd-val'));
+                        var row = { row: Number(tr.dataset.row), pick: tr.querySelector('.ocd-pick').checked };
+                        if (inputs.some(function (i) { return i.value !== i.dataset.orig; })) {
+                            row.values = inputs.map(function (i) { return i.value; });
+                        }
+                        return row;
+                    });
+                },
+                mark: function () {
+                    var n = document.querySelectorAll('#ocdLookupGrid .ocd-pick:checked').length;
+                    var el = document.getElementById('ocdCount');
+                    if (el) { el.textContent = n + ' linha(s) marcada(s) para levar'; }
+                    document.querySelectorAll('#ocdLookupGrid input.ocd-val').forEach(function (i) {
+                        i.classList.toggle('is-edited', i.value !== i.dataset.orig);
+                    });
+                },
+                save: function () {
+                    return apex.server.process('SAVE_SELECTION',
+                        { p_clob_01: JSON.stringify(ocd.rows()), pageItems: '#P81_MIGRATION_ID' },
+                        { loadingIndicator: 'body', loadingIndicatorPosition: 'page' });
+                }
+            };
+            ```
+        executeWhenPageLoads:
+            ```javascript
+            var grid = document.getElementById('ocdLookupGrid');
+            if (grid) {
+                grid.addEventListener('input', function (ev) {
+                    // typing a new value means the user wants to take that row
+                    if (ev.target.classList.contains('ocd-val') && ev.target.value !== ev.target.dataset.orig) {
+                        ev.target.closest('tr').querySelector('.ocd-pick').checked = true;
+                    }
+                    ocd.mark();
+                });
+                grid.addEventListener('change', ocd.mark);
+                ocd.mark();
+            }
+            ```
+    }
+
+    region grid-region (
+        name: Linhas da lookup
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P81_MIGRATION_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @grid-region
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    process guard (
+        name: Check comparison
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_migration(:P81_MIGRATION_ID);
+                ```
+        }
+        execution {
+            sequence: 30
+            point: beforeHeader
+        }
+    )
+
+    region info (
+        name: Comparação
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_migration(:P81_MIGRATION_ID);
+                for r in (select m.*, s.code as s_code, t.code as t_code, t.stage as t_stage, s.stage as s_stage,
+                                 (select count(*) from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.diff_status = 'ONLY_SOURCE') as n_new,
+                                 (select count(*) from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.diff_status = 'DIFFERENT') as n_dif
+                            from ocd_lookup_migrations m
+                            join ocd_environments s on s.env_id = m.source_env_id
+                            join ocd_environments t on t.env_id = m.target_env_id
+                           where m.migration_id = :P81_MIGRATION_ID) loop
+                    htp.p('<h2>' || apex_escape.html(r.lookup_name) || ' · ' || ocd_ui.stage_badge(r.s_stage, r.s_code) || ' → '
+                          || ocd_ui.stage_badge(r.t_stage, r.t_code) || '</h2><p>' || r.n_new || ' linha(s) nova(s) na origem, '
+                          || r.n_dif || ' com valor diferente. Chave: ' || apex_escape.html(r.key_column)
+                          || '. <strong id="ocdCount"></strong></p>');
+                    if r.status = 'APPLIED' then
+                        htp.p('<div class="ocd-note ocd-note--ok">Esta promoção já foi aplicada no destino.</div>');
+                    elsif r.status = 'FAILED' then
+                        htp.p('<div class="ocd-note ocd-note--danger">A aplicação falhou. Veja o erro em Publicações e compare novamente.</div>');
+                    elsif r.t_stage = 'PROD' then
+                        htp.p('<div class="ocd-note ocd-note--danger"><strong>O destino é PRODUÇÃO.</strong> Confira cada valor marcado antes de aplicar.</div>');
+                    end if;
+                end loop;
+                ```
+        }
+        layout {
+            sequence: 40
+            parentRegion: @grid-region
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region grid (
+        name: Grade
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.render_lookup_grid(:P81_MIGRATION_ID);
+                ```
+        }
+        layout {
+            sequence: 50
+            parentRegion: @grid-region
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region grid-region-buttons (
+        name: Botões
+        type: staticContent
+        layout {
+            sequence: 60
+            parentRegion: @grid-region
+            slot: subRegions
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: [
+                #DEFAULT#
+                t-ButtonRegion--noPadding
+                t-ButtonRegion--noUI
+            ]
+        }
+    )
+
+    button back (
+        buttonName: BACK
+        label: Voltar
+        layout {
+            sequence: 70
+            region: @grid-region-buttons
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 80
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button select-new (
+        buttonName: SELECT_NEW
+        label: Marcar todos os novos
+        layout {
+            sequence: 80
+            region: @grid-region-buttons
+            slot: change
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-check-square-o
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations where migration_id = :P81_MIGRATION_ID and status = 'DRAFT'
+                ```
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Salvar seleção
+        layout {
+            sequence: 90
+            region: @grid-region-buttons
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-save
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations where migration_id = :P81_MIGRATION_ID and status = 'DRAFT'
+                ```
+        }
+    )
+
+    button apply (
+        buttonName: APPLY
+        label: Aplicar no destino
+        layout {
+            sequence: 100
+            region: @grid-region-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-rocket
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations m join ocd_environments e on e.env_id = m.target_env_id where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and e.stage <> 'PROD'
+                ```
+        }
+    )
+
+    button apply-prod (
+        buttonName: APPLY_PROD
+        label: Aplicar em PRODUÇÃO
+        layout {
+            sequence: 110
+            region: @grid-region-buttons
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+                t-Button--danger
+            ]
+            icon: fa-exclamation-triangle
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations m join ocd_environments e on e.env_id = m.target_env_id where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and e.stage = 'PROD'
+                ```
+        }
+    )
+
+    dynamicAction save-selection (
+        name: save-selection
+        execution {
+            sequence: 120
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @save
+        }
+
+        action run (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    ocd.save().then(function () { apex.message.showPageSuccess('Seleção salva.'); });
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    dynamicAction apply-selection (
+        name: apply-selection
+        execution {
+            sequence: 130
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @apply
+        }
+
+        action run (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    var n = document.querySelectorAll('#ocdLookupGrid .ocd-pick:checked').length;
+                    if (!n) { apex.message.alert('Marque pelo menos uma linha para levar ao destino.'); return; }
+                    apex.message.confirm(n + ' linha(s). Gravar os valores marcados no ambiente de destino?', function (ok) {
+                        if (ok) { ocd.save().then(function () { apex.submit({ request: 'APPLY', showWait: true }); }); }
+                    });
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    dynamicAction apply-selection-prod (
+        name: apply-selection-prod
+        execution {
+            sequence: 140
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @apply-prod
+        }
+
+        action run (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    var n = document.querySelectorAll('#ocdLookupGrid .ocd-pick:checked').length;
+                    if (!n) { apex.message.alert('Marque pelo menos uma linha para levar ao destino.'); return; }
+                    apex.message.confirm(n + ' linha(s). PRODUÇÃO: os valores marcados serão gravados agora no ambiente produtivo. Confirma?', function (ok) {
+                        if (ok) { ocd.save().then(function () { apex.submit({ request: 'APPLY', showWait: true }); }); }
+                    });
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    process ajax-save (
+        name: SAVE_SELECTION
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                    ocd_ui.save_lookup_selection(:P81_MIGRATION_ID, apex_application.g_clob_01);
+                    apex_json.open_object;
+                    apex_json.write('ok', true);
+                    apex_json.close_object;
+                exception
+                    when others then
+                        -- report the problem to the browser as JSON (apex.server.process shows "error")
+                        rollback;
+                        apex_debug.error('SAVE_SELECTION: %s', sqlerrm);
+                        apex_json.open_object;
+                        apex_json.write('error', case when sqlcode between -20999 and -20000
+                            then ocd_ui.translate_error(substr(sqlerrm, 12))
+                            else 'Não foi possível salvar a seleção. Informe o administrador.' end);
+                        apex_json.close_object;
+                ```
+        }
+        execution {
+            sequence: 150
+            point: ajaxCallback
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+    )
+
+    process select-new (
+        name: Select all new rows
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_migration(:P81_MIGRATION_ID);
+                ocd_lookup.select_all_new(:P81_MIGRATION_ID);
+                ```
+        }
+        execution {
+            sequence: 160
+        }
+        serverSideCondition {
+            whenButtonPressed: @select-new
+        }
+    )
+
+    process apply (
+        name: Apply to target
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_id number;
+                    l_st ocd_deployments.status%type;
+                begin
+                    ocd_ui.guard_migration(:P81_MIGRATION_ID);
+                    l_id := ocd_lookup.apply(:P81_MIGRATION_ID);
+                    select status into l_st from ocd_deployments where deployment_id = l_id;
+                    apex_application.g_print_success_message :=
+                        case when l_st = 'SUCCESS' then 'Valores gravados no destino.'
+                             else 'O OIC recusou a gravação. Veja o erro em Publicações.' end;
+                end;
+                ```
+        }
+        execution {
+            sequence: 170
+        }
+        serverSideCondition {
+            type: request=Value
+            value: APPLY
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 180
+        }
+        behavior {
+            target: {
+                page: 81
+                items: {
+                    P81_MIGRATION_ID: &P81_MIGRATION_ID.
+                }
+            }
+        }
+    )
+)

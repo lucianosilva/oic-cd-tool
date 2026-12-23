@@ -1,0 +1,325 @@
+list navigation-menu (
+    name: Navigation Menu
+
+    entry home (
+        label: Início
+        icon {
+            imageIconCssClasses: fa-home
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                page: 1
+            }
+        }
+        security {
+            authorizationScheme: @active-user
+        }
+    )
+
+    entry workspace (
+        label: Visão geral do projeto
+        icon {
+            imageIconCssClasses: fa-cube
+        }
+        layout {
+            sequence: 20
+        }
+        link {
+            target: {
+                page: 20
+            }
+        }
+        security {
+            authorizationScheme: @ctx-member
+        }
+    )
+
+    entry artifacts (
+        label: Artefatos do OIC
+        icon {
+            imageIconCssClasses: fa-cubes
+        }
+        layout {
+            sequence: 30
+        }
+        link {
+            target: {
+                page: 40
+            }
+        }
+        security {
+            authorizationScheme: @ctx-member
+        }
+    )
+
+    entry versions (
+        label: Versões
+        icon {
+            imageIconCssClasses: fa-history
+        }
+        layout {
+            sequence: 40
+        }
+        link {
+            target: {
+                page: 50
+            }
+        }
+        security {
+            authorizationScheme: @ctx-member
+        }
+    )
+
+    entry compare (
+        label: Comparar versões
+        icon {
+            imageIconCssClasses: fa-exchange
+        }
+        layout {
+            sequence: 50
+        }
+        link {
+            target: {
+                page: 51
+            }
+        }
+        security {
+            authorizationScheme: @ctx-member
+        }
+    )
+
+    entry reviews (
+        label: Code review
+        icon {
+            imageIconCssClasses: fa-comments-o
+        }
+        layout {
+            sequence: 60
+        }
+        link {
+            target: {
+                page: 60
+            }
+        }
+        isCurrent {
+            type: pages
+            pages: [
+                60
+                61
+            ]
+        }
+        security {
+            authorizationScheme: @ctx-member
+        }
+    )
+
+    entry deploy (
+        label: Publicar
+        icon {
+            imageIconCssClasses: fa-rocket
+        }
+        layout {
+            sequence: 70
+        }
+        link {
+            target: {
+                page: 70
+            }
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+    )
+
+    entry history (
+        label: Publicações
+        icon {
+            imageIconCssClasses: fa-list-alt
+        }
+        layout {
+            sequence: 80
+        }
+        link {
+            target: {
+                page: 71
+            }
+        }
+        security {
+            authorizationScheme: @ctx-member
+        }
+    )
+
+    entry lookups (
+        label: Promover lookups
+        icon {
+            imageIconCssClasses: fa-table
+        }
+        layout {
+            sequence: 90
+        }
+        link {
+            target: {
+                page: 80
+            }
+        }
+        isCurrent {
+            type: pages
+            pages: [
+                80
+                81
+            ]
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+    )
+
+    entry environments (
+        label: Ambientes
+        icon {
+            imageIconCssClasses: fa-server
+        }
+        layout {
+            sequence: 100
+        }
+        link {
+            target: {
+                page: 21
+            }
+        }
+        security {
+            authorizationScheme: @ctx-member
+        }
+    )
+
+    entry members (
+        label: Membros e papéis
+        icon {
+            imageIconCssClasses: fa-users
+        }
+        layout {
+            sequence: 110
+        }
+        link {
+            target: {
+                page: 23
+            }
+        }
+        security {
+            authorizationScheme: @ctx-project-admin
+        }
+    )
+
+    entry audit (
+        label: Auditoria
+        icon {
+            imageIconCssClasses: fa-search
+        }
+        layout {
+            sequence: 120
+        }
+        link {
+            target: {
+                page: 90
+            }
+        }
+        security {
+            authorizationScheme: @ctx-project-admin
+        }
+    )
+
+    entry organizations (
+        label: Organizações e projetos
+        icon {
+            imageIconCssClasses: fa-sitemap
+        }
+        layout {
+            sequence: 130
+        }
+        link {
+            target: {
+                page: 10
+            }
+        }
+        security {
+            authorizationScheme: @platform-admin
+        }
+    )
+
+    entry settings (
+        label: Configurações e usuários
+        icon {
+            imageIconCssClasses: fa-gear
+        }
+        layout {
+            sequence: 140
+        }
+        link {
+            target: {
+                page: 13
+            }
+        }
+        security {
+            authorizationScheme: @platform-admin
+        }
+    )
+)
+
+list navigation-bar (
+    name: Navigation Bar
+
+    entry app-user (
+        label: &APP_USER.
+        icon {
+            imageIconCssClasses: fa-user
+        }
+        layout {
+            sequence: 10
+        }
+        link {
+            target: {
+                type: url
+                url: #
+            }
+        }
+        userDefinedAttributes {
+            2: has-username
+        }
+    )
+
+    entry change-password (
+        label: Alterar senha
+        icon {
+            imageIconCssClasses: fa-key
+        }
+        layout {
+            sequence: 20
+            parentEntry: @app-user
+        }
+        link {
+            target: {
+                page: 3
+            }
+        }
+    )
+
+    entry sign-out (
+        label: Sair
+        icon {
+            imageIconCssClasses: fa-sign-out
+        }
+        layout {
+            sequence: 30
+            parentEntry: @app-user
+        }
+        link {
+            target: {
+                type: url
+                url: &LOGOUT_URL.
+            }
+        }
+    )
+)

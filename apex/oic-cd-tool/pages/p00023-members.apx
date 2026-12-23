@@ -1,0 +1,288 @@
+page 23 (
+    name: Membros e papéis
+    alias: MEMBERS
+    title: Membros e papéis
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-project-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button add (
+        buttonName: ADD
+        label: Adicionar membro
+        layout {
+            sequence: 20
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-user-plus
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 24
+                clearCache: [
+                    24
+                ]
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    region members (
+        name: Equipe do projeto
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select u.user_id, u.full_name, u.username, u.email,
+                       ocd_ui.role_labels(listagg(m.role_code, ':') within group (order by m.role_code)) as roles,
+                       case when u.must_change_password = 'Y' then ocd_ui.badge('Aguardando 1º acesso', 'warn')
+                            when u.is_active = 'N' then ocd_ui.badge('Inativo', 'muted')
+                            else ocd_ui.badge('Ativo', 'ok') end as situation,
+                       'Editar papéis' as manage
+                  from ocd_project_members m
+                  join ocd_users u on u.user_id = m.user_id
+                 where m.project_id = ocd_ui.ctx_project
+                 group by u.user_id, u.full_name, u.username, u.email, u.must_change_password, u.is_active
+                 order by u.full_name
+                ```
+        }
+        layout {
+            sequence: 30
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Ninguém na equipe ainda.
+        }
+
+        column USER_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column FULL_NAME (
+            heading {
+                heading: Nome
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column USERNAME (
+            heading {
+                heading: Usuário
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column EMAIL (
+            heading {
+                heading: E-mail
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column ROLES (
+            heading {
+                heading: Papéis
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column SITUATION (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column MANAGE (
+            type: link
+            heading {
+                heading: Ações
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+            link {
+                target: {
+                    page: 24
+                    items: {
+                        P24_USER_ID: #USER_ID#
+                    }
+                    clearCache: [
+                        24
+                    ]
+                }
+                linkText: #MANAGE#
+            }
+        )
+    )
+
+    region roles (
+        name: O que cada papel pode fazer
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select ocd_ui.role_labels(role_code) as role_name,
+                       decode(role_code,
+                         'PROJECT_ADMIN', 'Gerencia membros, ambientes e configurações do projeto; aprova mudanças de outras pessoas.',
+                         'DEVELOPER', 'Atualiza metadados, cria versões e revisões, publica em desenvolvimento.',
+                         'REVIEWER', 'Aprova ou devolve mudanças feitas por outras pessoas.',
+                         'RELEASE_MANAGER', 'Publica em teste e produção e promove valores de lookups.',
+                         'VIEWER', 'Consulta e baixa artefatos.', description) as what
+                  from ocd_roles
+                 order by decode(role_code, 'PROJECT_ADMIN', 1, 'DEVELOPER', 2, 'REVIEWER', 3, 'RELEASE_MANAGER', 4, 5)
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nada por aqui ainda.
+        }
+
+        column ROLE_NAME (
+            heading {
+                heading: Papel
+                alignment: start
+            }
+            layout {
+                sequence: 10
+            }
+        )
+
+        column WHAT (
+            heading {
+                heading: Permissões
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+    )
+
+    dynamicAction reload-after-dialog (
+        name: Reload after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: jsExpression
+            javaScriptExpression: window
+        }
+
+        action native-javascript (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    apex.navigation.redirect(window.location.href);
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+)

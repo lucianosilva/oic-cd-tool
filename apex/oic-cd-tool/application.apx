@@ -1,0 +1,59 @@
+app OIC-CD-TOOL (
+    name: OIC CD Tool
+    version: 1.0.0
+    logo {
+        type: text
+        text: OIC CD Tool
+    }
+    navigation {
+        homeUrl: {
+            page: 1
+        }
+        loginUrl: {
+            page: LOGIN
+        }
+    }
+    navigationMenu {
+        listTemplate: @/side-navigation-menu
+        templateOptions: [
+            js-navCollapsed--default
+            t-TreeNav--styleA
+        ]
+        list: @navigation-menu
+    }
+    navigationBar {
+        list: @navigation-bar
+        listTemplate: @/navigation-bar
+        templateOptions: #DEFAULT#
+    }
+    userInterface {
+        currentTheme: @universal-theme
+        globalPage: 0
+        addBuiltWithApexToFooter: false
+    }
+    appFormatMasks {
+        date: DD/MM/YYYY
+        dateTime: DD/MM/YYYY HH24:MI
+        timestamp: DD/MM/YYYY HH24:MI
+        timestampTimeZone: DD/MM/YYYY HH24:MI
+    }
+    css {
+        fileUrls: #APP_FILES#css/app.css
+    }
+    authentication {
+        scheme: @ocd-accounts
+    }
+    globalization {
+        primaryLanguage: pt-br
+    }
+    errorHandling {
+        errorHandlingFunctionName: ocd_ui.handle_error
+    }
+    runtime {
+        allowFeedback: false
+        compatibilityMode: 24.2
+    }
+    advanced {
+        modernizeApp: true
+    }
+)

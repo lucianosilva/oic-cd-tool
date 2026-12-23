@@ -1,0 +1,280 @@
+page 52 (
+    name: Abrir code review
+    alias: NEW-REVIEW
+    title: Abrir code review
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+    }
+    security {
+        authorizationScheme: @ctx-author
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region form (
+        name: Revisão
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P52_SNAPSHOT_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P52_REVIEW_ID (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P52_WHAT (
+        type: displayOnly
+        label {
+            label: Versão em revisão
+        }
+        layout {
+            sequence: 40
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        source {
+            type: sqlQuerySingleValue
+            used: always
+            sqlQuery:
+                ```sql
+                select identifier || ' · r' || revision_no from ocd_snapshots
+                 where snapshot_id = :P52_SNAPSHOT_ID and project_id = ocd_ui.ctx_project
+                ```
+        }
+    )
+
+    pageItem P52_TITLE (
+        type: textField
+        label {
+            label: Título
+        }
+        layout {
+            sequence: 50
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 300
+        }
+    )
+
+    pageItem P52_DESCRIPTION (
+        type: textarea
+        label {
+            label: O que o revisor precisa saber?
+        }
+        layout {
+            sequence: 60
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 4
+        }
+        validation {
+            maxLength: 4000
+        }
+    )
+
+    pageItem P52_BASE (
+        type: selectList
+        label {
+            label: Comparar com
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select 'r' || b.revision_no || ' · ' || to_char(b.created_at, 'DD/MM HH24:MI') d, b.snapshot_id r
+                  from ocd_snapshots h
+                  join ocd_snapshots b on b.project_id = h.project_id and b.artifact_type = h.artifact_type
+                                      and b.identifier = h.identifier and b.snapshot_id <> h.snapshot_id
+                 where h.snapshot_id = :P52_SNAPSHOT_ID and h.project_id = ocd_ui.ctx_project
+                 order by b.revision_no desc
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: (automático: última aprovada ou revisão anterior)
+        }
+        layout {
+            sequence: 70
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 80
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancelar
+        layout {
+            sequence: 90
+            region: @actions
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+            executeValidations: false
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action native-dialog-cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    button open (
+        buttonName: OPEN
+        label: Abrir revisão
+        layout {
+            sequence: 100
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process guard (
+        name: Check version
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.assert_in_project(:P52_SNAPSHOT_ID);
+                ```
+        }
+        execution {
+            sequence: 110
+            point: beforeHeader
+        }
+    )
+
+    process open (
+        name: Open review
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.assert_in_project(:P52_SNAPSHOT_ID);
+                :P52_REVIEW_ID := ocd_review.open_review(ocd_ui.ctx_project, :P52_SNAPSHOT_ID, :P52_TITLE, :P52_DESCRIPTION, :P52_BASE);
+                ```
+        }
+        execution {
+            sequence: 120
+        }
+        successMessage {
+            successMessage: Revisão aberta.
+        }
+        serverSideCondition {
+            whenButtonPressed: @open
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 130
+        }
+        behavior {
+            target: {
+                page: 61
+                clearCache: [
+                    61
+                ]
+                items: {
+                    P61_REVIEW_ID: &P52_REVIEW_ID.
+                }
+            }
+        }
+        serverSideCondition {
+            whenButtonPressed: @open
+        }
+    )
+)

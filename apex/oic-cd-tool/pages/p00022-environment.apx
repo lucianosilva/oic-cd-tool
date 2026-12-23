@@ -1,0 +1,439 @@
+page 22 (
+    name: Ambiente OIC
+    alias: ENVIRONMENT
+    title: Ambiente OIC
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+    }
+    security {
+        authorizationScheme: @manage-envs
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region form (
+        name: Ambiente
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P22_ENV_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P22_CODE (
+        type: textField
+        label {
+            label: Código
+        }
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Ex.: DEV
+        }
+        validation {
+            valueRequired: true
+            maxLength: 30
+        }
+    )
+
+    pageItem P22_NAME (
+        type: textField
+        label {
+            label: Nome
+        }
+        layout {
+            sequence: 40
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+    )
+
+    pageItem P22_STAGE (
+        type: selectList
+        label {
+            label: Estágio
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Desenvolvimento;DEV,Teste;TEST,Produção;PROD
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha -
+        }
+        layout {
+            sequence: 50
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+    )
+
+    pageItem P22_BASE_URL (
+        type: textField
+        label {
+            label: URL de design do OIC
+        }
+        layout {
+            sequence: 60
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: https://design.integration.<região>.ocp.oraclecloud.com
+        }
+        validation {
+            valueRequired: true
+            maxLength: 500
+        }
+        help {
+            helpText: Sem barra no final.
+        }
+    )
+
+    pageItem P22_SERVICE_INSTANCE (
+        type: textField
+        label {
+            label: Nome da instância (integrationInstance)
+        }
+        layout {
+            sequence: 70
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+    )
+
+    pageItem P22_IDCS_URL (
+        type: textField
+        label {
+            label: URL do identity domain
+        }
+        layout {
+            sequence: 80
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: https://idcs-xxxx.identity.oraclecloud.com
+        }
+        validation {
+            valueRequired: true
+            maxLength: 500
+        }
+    )
+
+    pageItem P22_CLIENT_ID (
+        type: textField
+        label {
+            label: Client ID
+        }
+        layout {
+            sequence: 90
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+    )
+
+    pageItem P22_CLIENT_SECRET (
+        type: password
+        label {
+            label: Client secret
+        }
+        layout {
+            sequence: 100
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 500
+        }
+        sessionState {
+            storage: request
+        }
+        help {
+            helpText: Somente gravação: o valor é criptografado e nunca é exibido. Deixe em branco para manter o atual.
+        }
+    )
+
+    pageItem P22_SCOPE (
+        type: textField
+        label {
+            label: Escopo (scope) do recurso OIC
+        }
+        layout {
+            sequence: 110
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 1000
+        }
+        help {
+            helpText: Escopo da aplicação OIC no identity domain, sem offline_access.
+        }
+    )
+
+    pageItem P22_LINK (
+        type: selectList
+        label {
+            label: Vincular ao projeto atual
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Sim;Y,Não;N
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 120
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        default {
+            type: static
+            staticValue: Y
+        }
+        serverSideCondition {
+            type: itemIsNull
+            item: P22_ENV_ID
+        }
+    )
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 130
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancelar
+        layout {
+            sequence: 140
+            region: @actions
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+            executeValidations: false
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action native-dialog-cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Salvar ambiente
+        layout {
+            sequence: 150
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process load (
+        name: Load environment
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_org number;
+                begin
+                    select org_id, code, name, stage, base_url, service_instance, idcs_url, client_id, scope
+                      into l_org, :P22_CODE, :P22_NAME, :P22_STAGE, :P22_BASE_URL, :P22_SERVICE_INSTANCE, :P22_IDCS_URL,
+                           :P22_CLIENT_ID, :P22_SCOPE
+                      from ocd_environments
+                     where env_id = :P22_ENV_ID and org_id = ocd_ui.ctx_org;
+                end;
+                ```
+        }
+        execution {
+            sequence: 160
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P22_ENV_ID
+        }
+    )
+
+    validation secret (
+        name: Secret on create
+        execution {
+            sequence: 170
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return :P22_ENV_ID is not null or :P22_CLIENT_SECRET is not null;
+                ```
+        }
+        error {
+            errorMessage: Informe o client secret.
+            associatedItem: @P22_CLIENT_SECRET
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    process save (
+        name: Save environment
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_id number;
+                begin
+                    l_id := ocd_admin.save_environment(:P22_ENV_ID, ocd_ui.ctx_org, :P22_CODE, :P22_NAME, :P22_STAGE,
+                              :P22_BASE_URL, :P22_SERVICE_INSTANCE, :P22_IDCS_URL, :P22_CLIENT_ID, :P22_CLIENT_SECRET, :P22_SCOPE);
+                    if :P22_ENV_ID is null and :P22_LINK = 'Y' and ocd_ui.has_ctx_role('PROJECT_ADMIN') then
+                        ocd_admin.link_environment(ocd_ui.ctx_project, l_id);
+                        ocd_ui.init_context;
+                    end if;
+                    :P22_CLIENT_SECRET := null;
+                end;
+                ```
+        }
+        execution {
+            sequence: 180
+        }
+        successMessage {
+            successMessage: Ambiente salvo.
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    process close-dialog (
+        name: Close dialog
+        type: closeDialog
+        execution {
+            sequence: 990
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: SAVE
+        }
+    )
+)

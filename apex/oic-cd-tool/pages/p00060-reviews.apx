@@ -1,0 +1,218 @@
+page 60 (
+    name: Code review
+    alias: REVIEWS
+    title: Code review
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region filters (
+        name: Filtros
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P60_STATUS (
+        type: selectList
+        label {
+            label: Situação
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Abertas;OPEN,Aprovadas;APPROVED,Ajustes solicitados;CHANGES_REQUESTED,Encerradas;CLOSED
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: Todas
+        }
+        layout {
+            sequence: 20
+            region: @filters
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 30
+        }
+        behavior {
+            target: {
+                page: 60
+            }
+        }
+    )
+
+    region reviews (
+        name: Revisões do projeto
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select v.review_id, ocd_ui.status_badge(v.status) as status, v.title, v.identifier,
+                       case when v.base_revision is null then 'novo → r' || v.head_revision
+                            else 'r' || v.base_revision || ' → r' || v.head_revision end as revisions,
+                       v.author_name, v.reviewer_name, v.comment_count, v.created_at
+                  from ocd_v_reviews v
+                 where v.project_id = ocd_ui.ctx_project
+                   and (:P60_STATUS is null or v.status = :P60_STATUS)
+                 order by decode(v.status, 'OPEN', 1, 'CHANGES_REQUESTED', 2, 3), v.created_at desc
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhuma revisão. Abra uma a partir da página Versões.
+        }
+
+        column REVIEW_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column STATUS (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column TITLE (
+            type: link
+            heading {
+                heading: Título
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+            link {
+                target: {
+                    page: 61
+                    items: {
+                        P61_REVIEW_ID: #REVIEW_ID#
+                    }
+                    clearCache: [
+                        61
+                    ]
+                }
+                linkText: #TITLE#
+            }
+        )
+
+        column IDENTIFIER (
+            heading {
+                heading: Artefato
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column REVISIONS (
+            heading {
+                heading: Versões
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column AUTHOR_NAME (
+            heading {
+                heading: Autor
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+
+        column REVIEWER_NAME (
+            heading {
+                heading: Revisor
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+
+        column COMMENT_COUNT (
+            heading {
+                heading: Comentários
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+        )
+
+        column CREATED_AT (
+            heading {
+                heading: Aberta em
+                alignment: start
+            }
+            layout {
+                sequence: 90
+            }
+        )
+    )
+)

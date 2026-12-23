@@ -1,0 +1,29 @@
+appProcess before-page (
+    name: Password gate and working context
+    type: executeCode
+    source {
+        plsqlCode:
+            ```plsql
+            ocd_ui.before_page(:APP_PAGE_ID);
+            ```
+    }
+    execution {
+        sequence: 10
+        point: beforeHeader
+    }
+)
+
+appProcess before-submit (
+    name: Password gate on submit
+    type: executeCode
+    source {
+        plsqlCode:
+            ```plsql
+            ocd_ui.before_page(:APP_PAGE_ID);
+            ```
+    }
+    execution {
+        sequence: 10
+        point: afterSubmit
+    }
+)

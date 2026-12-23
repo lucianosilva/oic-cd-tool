@@ -1,0 +1,398 @@
+page 50 (
+    name: Versões
+    alias: VERSIONS
+    title: Versões
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button upload (
+        buttonName: UPLOAD
+        label: Enviar arquivo
+        layout {
+            sequence: 20
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-upload
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 42
+                clearCache: [
+                    42
+                ]
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+    )
+
+    button compare (
+        buttonName: COMPARE
+        label: Comparar versões
+        layout {
+            sequence: 30
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-exchange
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 51
+                clearCache: [
+                    51
+                ]
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    region filters (
+        name: Filtros
+        type: staticContent
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P50_SEARCH (
+        type: textField
+        label {
+            label: Buscar por artefato, mensagem ou autor
+        }
+        settings {
+            submitWhenEnterPressed: true
+        }
+        layout {
+            sequence: 50
+            region: @filters
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 200
+        }
+    )
+
+    region versions (
+        name: Histórico de versões do projeto
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select s.snapshot_id, decode(s.artifact_type, 'INTEGRATION', 'Integração', 'LOOKUP', 'Lookup', 'LIBRARY', 'Biblioteca', 'Conexão') as type_name, s.identifier, 'r' || s.revision_no as revision,
+                       nullif(s.oic_version, '-') as oic_version, s.env_code, s.author_name, s.created_at, s.message,
+                       case ocd_review.is_approved_yn(s.snapshot_id) when 'Y' then ocd_ui.badge('Aprovada', 'ok') end as approved,
+                       'Baixar' as download, 'Comparar' as compare, 'Revisar' as review, 'Publicar' as deploy
+                  from ocd_v_snapshots s
+                 where s.project_id = ocd_ui.ctx_project
+                   and (:P50_SEARCH is null or instr(upper(s.identifier || ' ' || s.message || ' ' || s.author_name), upper(:P50_SEARCH)) > 0)
+                 order by s.created_at desc, s.snapshot_id desc
+                ```
+        }
+        layout {
+            sequence: 60
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Ainda não há versões. Abra um artefato e use "Criar versão", ou envie um arquivo.
+        }
+
+        column SNAPSHOT_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column TYPE_NAME (
+            heading {
+                heading: Tipo
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column IDENTIFIER (
+            heading {
+                heading: Artefato
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column REVISION (
+            heading {
+                heading: Revisão
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column OIC_VERSION (
+            heading {
+                heading: Versão OIC
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column ENV_CODE (
+            heading {
+                heading: Origem
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+
+        column AUTHOR_NAME (
+            heading {
+                heading: Autor
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+
+        column CREATED_AT (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+        )
+
+        column MESSAGE (
+            heading {
+                heading: Mensagem
+                alignment: start
+            }
+            layout {
+                sequence: 90
+            }
+        )
+
+        column APPROVED (
+            heading {
+                heading: Review
+                alignment: start
+            }
+            layout {
+                sequence: 100
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column DOWNLOAD (
+            type: link
+            heading {
+                heading: Arquivo
+                alignment: start
+            }
+            layout {
+                sequence: 110
+            }
+            link {
+                target: {
+                    page: 43
+                    items: {
+                        P43_SNAPSHOT_ID: #SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        43
+                    ]
+                }
+                linkText: #DOWNLOAD#
+            }
+        )
+
+        column COMPARE (
+            type: link
+            heading {
+                heading: Diferenças
+                alignment: start
+            }
+            layout {
+                sequence: 120
+            }
+            link {
+                target: {
+                    page: 51
+                    items: {
+                        P51_HEAD: #SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        51
+                    ]
+                }
+                linkText: #COMPARE#
+            }
+        )
+
+        column REVIEW (
+            type: link
+            heading {
+                heading: Code review
+                alignment: start
+            }
+            layout {
+                sequence: 130
+            }
+            link {
+                target: {
+                    page: 52
+                    items: {
+                        P52_SNAPSHOT_ID: #SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        52
+                    ]
+                }
+                linkText: #REVIEW#
+            }
+            security {
+                authorizationScheme: @ctx-author
+            }
+        )
+
+        column DEPLOY (
+            type: link
+            heading {
+                heading: Publicar
+                alignment: start
+            }
+            layout {
+                sequence: 140
+            }
+            link {
+                target: {
+                    page: 70
+                    items: {
+                        P70_SNAPSHOT_ID: #SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        70
+                    ]
+                }
+                linkText: #DEPLOY#
+            }
+            security {
+                authorizationScheme: @ctx-writer
+            }
+        )
+    )
+
+    dynamicAction reload-after-dialog (
+        name: Reload after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: jsExpression
+            javaScriptExpression: window
+        }
+
+        action native-javascript (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    apex.navigation.redirect(window.location.href);
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+)

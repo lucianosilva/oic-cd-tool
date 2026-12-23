@@ -1,0 +1,111 @@
+page 43 (
+    name: Download
+    alias: DOWNLOAD
+    title: Download
+    appearance {
+        pageTemplate: @/minimal-no-navigation
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @active-user
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region download (
+        name: Download
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P43_SNAPSHOT_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @download
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P43_ARTIFACT_ID (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @download
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    process version (
+        name: Download a stored version
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_project number;
+                    l_name    ocd_snapshots.file_name%type;
+                    l_blob    blob;
+                begin
+                    select project_id, file_name, content into l_project, l_name, l_blob
+                      from ocd_snapshots where snapshot_id = :P43_SNAPSHOT_ID;
+                    ocd_sec.assert_role(l_project, ocd_ui.c_members);
+                    ocd_sec.audit('DOWNLOAD', l_project, p_detail => 'snapshot_id=' || :P43_SNAPSHOT_ID);
+                    commit;
+                    apex_http.download(p_blob => l_blob, p_content_type => 'application/octet-stream', p_filename => l_name);
+                end;
+                ```
+        }
+        execution {
+            sequence: 40
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P43_SNAPSHOT_ID
+        }
+    )
+
+    process artifact (
+        name: Download from OIC
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_name varchar2(500);
+                    l_blob blob;
+                begin
+                    ocd_ui.assert_artifact(:P43_ARTIFACT_ID);
+                    l_blob := ocd_snapshot.download_artifact(ocd_ui.ctx_project, :P43_ARTIFACT_ID, l_name);
+                    commit;
+                    apex_http.download(p_blob => l_blob, p_content_type => 'application/octet-stream', p_filename => l_name);
+                end;
+                ```
+        }
+        execution {
+            sequence: 50
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P43_ARTIFACT_ID
+        }
+    )
+)

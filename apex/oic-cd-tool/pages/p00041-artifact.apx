@@ -1,0 +1,545 @@
+page 41 (
+    name: Artefato
+    alias: ARTIFACT
+    title: Artefato
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region detail (
+        name: Artefato
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P41_ARTIFACT_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @detail
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    process guard (
+        name: Check artifact
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.assert_artifact(:P41_ARTIFACT_ID);
+                ```
+        }
+        execution {
+            sequence: 30
+            point: beforeHeader
+        }
+    )
+
+    region meta (
+        name: Metadados
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    procedure row_(p_label varchar2, p_value varchar2) is
+                    begin
+                        htp.p('<div><dt>' || apex_escape.html(p_label) || '</dt><dd>' || apex_escape.html(nvl(p_value, '-')) || '</dd></div>');
+                    end;
+                begin
+                    ocd_ui.assert_artifact(:P41_ARTIFACT_ID);
+                    for r in (select * from ocd_v_project_artifacts
+                               where project_id = ocd_ui.ctx_project and artifact_id = :P41_ARTIFACT_ID) loop
+                        htp.p('<dl class="ocd-meta">');
+                        row_('Nome', r.name);
+                        row_('Identificador', r.identifier);
+                        row_('Versão', nullif(r.oic_version, '-'));
+                        row_('Tipo', r.artifact_type);
+                        row_('Status no OIC', r.status);
+                        row_('Projeto OIC', nvl(r.oic_project_code, 'Solta'));
+                        row_('Alterado em', to_char(r.oic_updated_at, 'DD/MM/YYYY HH24:MI'));
+                        row_('Alterado por', r.oic_updated_by);
+                        row_('Metadados de', to_char(r.refreshed_at, 'DD/MM/YYYY HH24:MI'));
+                        htp.p('</dl>');
+                        if r.description is not null then
+                            htp.p('<p>' || apex_escape.html(r.description) || '</p>');
+                        end if;
+                    end loop;
+                end;
+                ```
+        }
+        layout {
+            sequence: 40
+            parentRegion: @detail
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P41_MESSAGE (
+        type: textarea
+        label {
+            label: Mensagem da versão (o que mudou?)
+        }
+        layout {
+            sequence: 50
+            region: @detail
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 3
+        }
+        validation {
+            maxLength: 4000
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+    )
+
+    region detail-buttons (
+        name: Botões
+        type: staticContent
+        layout {
+            sequence: 60
+            parentRegion: @detail
+            slot: subRegions
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: [
+                #DEFAULT#
+                t-ButtonRegion--noPadding
+                t-ButtonRegion--noUI
+            ]
+        }
+    )
+
+    button back (
+        buttonName: BACK
+        label: Voltar
+        layout {
+            sequence: 70
+            region: @detail-buttons
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 40
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button download (
+        buttonName: DOWNLOAD
+        label: Baixar do OIC
+        layout {
+            sequence: 80
+            region: @detail-buttons
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-download
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 43
+                clearCache: [
+                    43
+                ]
+                items: {
+                    P43_ARTIFACT_ID: &P41_ARTIFACT_ID.
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button deactivate (
+        buttonName: DEACTIVATE
+        label: Desativar
+        layout {
+            sequence: 90
+            region: @detail-buttons
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: Desativar esta integração no ambiente selecionado? Quem depende dela deixa de ser atendido.
+            style: warning
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_artifacts where artifact_id = :P41_ARTIFACT_ID and artifact_type = 'INTEGRATION' and oic_version <> '-' and is_removed = 'N'
+                ```
+        }
+    )
+
+    button activate (
+        buttonName: ACTIVATE
+        label: Ativar
+        layout {
+            sequence: 100
+            region: @detail-buttons
+            slot: change
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: Ativar esta integração no ambiente selecionado?
+            style: warning
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_artifacts where artifact_id = :P41_ARTIFACT_ID and artifact_type = 'INTEGRATION' and oic_version <> '-' and is_removed = 'N'
+                ```
+        }
+    )
+
+    button capture (
+        buttonName: CAPTURE
+        label: Criar versão
+        layout {
+            sequence: 110
+            region: @detail-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-save
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+    )
+
+    process capture (
+        name: Capture version
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_id number;
+                begin
+                    ocd_ui.assert_artifact(:P41_ARTIFACT_ID);
+                    l_id := ocd_snapshot.capture(ocd_ui.ctx_project, :P41_ARTIFACT_ID, :P41_MESSAGE);
+                    select 'Versão guardada: revisão r' || revision_no || '.'
+                      into apex_application.g_print_success_message
+                      from ocd_snapshots where snapshot_id = l_id;
+                    :P41_MESSAGE := null;
+                end;
+                ```
+        }
+        execution {
+            sequence: 120
+        }
+        serverSideCondition {
+            whenButtonPressed: @capture
+        }
+    )
+
+    process activate (
+        name: Ativação
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_a  ocd_artifacts%rowtype;
+                    l_id number;
+                    l_st ocd_deployments.status%type;
+                begin
+                    ocd_ui.assert_artifact(:P41_ARTIFACT_ID);
+                    select * into l_a from ocd_artifacts where artifact_id = :P41_ARTIFACT_ID and env_id = ocd_ui.ctx_env;
+                    l_id := ocd_deploy.set_activation(ocd_ui.ctx_project, l_a.env_id, l_a.identifier, l_a.oic_version, 'Y');
+                    select status into l_st from ocd_deployments where deployment_id = l_id;
+                    apex_application.g_print_success_message :=
+                        case when l_st = 'SUCCESS' then 'Ativação enviada ao OIC.'
+                             else 'Ativação FALHOU no OIC. Veja o detalhe em Publicações.' end;
+                end;
+                ```
+        }
+        execution {
+            sequence: 130
+        }
+        serverSideCondition {
+            whenButtonPressed: @activate
+        }
+    )
+
+    process deactivate (
+        name: Desativação
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_a  ocd_artifacts%rowtype;
+                    l_id number;
+                    l_st ocd_deployments.status%type;
+                begin
+                    ocd_ui.assert_artifact(:P41_ARTIFACT_ID);
+                    select * into l_a from ocd_artifacts where artifact_id = :P41_ARTIFACT_ID and env_id = ocd_ui.ctx_env;
+                    l_id := ocd_deploy.set_activation(ocd_ui.ctx_project, l_a.env_id, l_a.identifier, l_a.oic_version, 'N');
+                    select status into l_st from ocd_deployments where deployment_id = l_id;
+                    apex_application.g_print_success_message :=
+                        case when l_st = 'SUCCESS' then 'Desativação enviada ao OIC.'
+                             else 'Desativação FALHOU no OIC. Veja o detalhe em Publicações.' end;
+                end;
+                ```
+        }
+        execution {
+            sequence: 140
+        }
+        serverSideCondition {
+            whenButtonPressed: @deactivate
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 150
+        }
+        behavior {
+            target: {
+                page: 41
+                items: {
+                    P41_ARTIFACT_ID: &P41_ARTIFACT_ID.
+                }
+            }
+        }
+    )
+
+    region versions (
+        name: Versões guardadas deste artefato
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select s.snapshot_id, 'r' || s.revision_no as revision, nullif(s.oic_version, '-') as oic_version,
+                       s.env_code, s.author_name, s.created_at, s.message, 'Baixar' as download, 'Comparar' as compare
+                  from ocd_v_snapshots s
+                  join ocd_artifacts a on a.artifact_type = s.artifact_type and a.identifier = s.identifier
+                 where a.artifact_id = :P41_ARTIFACT_ID
+                   and s.project_id = ocd_ui.ctx_project
+                 order by s.revision_no desc
+                ```
+        }
+        layout {
+            sequence: 160
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Ainda não há versões. Use "Criar versão" para guardar o estado atual.
+        }
+
+        column SNAPSHOT_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column REVISION (
+            heading {
+                heading: Revisão
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column OIC_VERSION (
+            heading {
+                heading: Versão OIC
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column ENV_CODE (
+            heading {
+                heading: Origem
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column AUTHOR_NAME (
+            heading {
+                heading: Autor
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column CREATED_AT (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+
+        column MESSAGE (
+            heading {
+                heading: Mensagem
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+
+        column DOWNLOAD (
+            type: link
+            heading {
+                heading: Arquivo
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+            link {
+                target: {
+                    page: 43
+                    items: {
+                        P43_SNAPSHOT_ID: #SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        43
+                    ]
+                }
+                linkText: #DOWNLOAD#
+            }
+        )
+
+        column COMPARE (
+            type: link
+            heading {
+                heading: Diferenças
+                alignment: start
+            }
+            layout {
+                sequence: 90
+            }
+            link {
+                target: {
+                    page: 51
+                    items: {
+                        P51_HEAD: #SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        51
+                    ]
+                }
+                linkText: #COMPARE#
+            }
+        )
+    )
+)

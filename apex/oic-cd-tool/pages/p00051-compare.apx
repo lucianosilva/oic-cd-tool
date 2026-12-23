@@ -1,0 +1,543 @@
+page 51 (
+    name: Comparar versões
+    alias: COMPARE
+    title: Comparar versões
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region pick (
+        name: Escolha o que comparar
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P51_ARTIFACT (
+        type: selectList
+        label {
+            label: Artefato
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select distinct decode(artifact_type, 'INTEGRATION', 'Integração', 'LOOKUP', 'Lookup', 'LIBRARY', 'Biblioteca', 'Conexão')
+                       || ' · ' || identifier d, artifact_type || '|' || identifier r
+                  from ocd_snapshots where project_id = ocd_ui.ctx_project order by 1
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha -
+        }
+        layout {
+            sequence: 20
+            region: @pick
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+    )
+
+    pageItem P51_BASE (
+        type: selectList
+        label {
+            label: Versão base (antes)
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select 'r' || revision_no || nvl2(nullif(oic_version, '-'), ' · v' || oic_version, '') || nvl2(env_code, ' · ' || env_code, '')
+                       || ' · ' || to_char(created_at, 'DD/MM HH24:MI') || ' · ' || author_name || nvl2(message, ' · ' || substr(message, 1, 60), '') d,
+                       snapshot_id r
+                  from ocd_v_snapshots
+                 where project_id = ocd_ui.ctx_project and artifact_type || '|' || identifier = :P51_ARTIFACT
+                 order by revision_no desc
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: (nada: tudo conta como novo)
+        }
+        layout {
+            sequence: 30
+            region: @pick
+            slot: regionBody
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P51_HEAD (
+        type: selectList
+        label {
+            label: Versão nova (depois)
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select 'r' || revision_no || nvl2(nullif(oic_version, '-'), ' · v' || oic_version, '') || nvl2(env_code, ' · ' || env_code, '')
+                       || ' · ' || to_char(created_at, 'DD/MM HH24:MI') || ' · ' || author_name || nvl2(message, ' · ' || substr(message, 1, 60), '') d,
+                       snapshot_id r
+                  from ocd_v_snapshots
+                 where project_id = ocd_ui.ctx_project and artifact_type || '|' || identifier = :P51_ARTIFACT
+                 order by revision_no desc
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha -
+        }
+        layout {
+            sequence: 40
+            region: @pick
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P51_FILE (
+        type: hidden
+        layout {
+            sequence: 50
+            region: @pick
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P51_LAST (
+        type: hidden
+        layout {
+            sequence: 60
+            region: @pick
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    region pick-buttons (
+        name: Botões
+        type: staticContent
+        layout {
+            sequence: 70
+            parentRegion: @pick
+            slot: subRegions
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: [
+                #DEFAULT#
+                t-ButtonRegion--noPadding
+                t-ButtonRegion--noUI
+            ]
+        }
+    )
+
+    button download-base (
+        buttonName: DOWNLOAD_BASE
+        label: Baixar base
+        layout {
+            sequence: 80
+            region: @pick-buttons
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-download
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 43
+                clearCache: [
+                    43
+                ]
+                items: {
+                    P43_SNAPSHOT_ID: &P51_BASE.
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P51_BASE
+        }
+    )
+
+    button download-head (
+        buttonName: DOWNLOAD_HEAD
+        label: Baixar nova
+        layout {
+            sequence: 90
+            region: @pick-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-download
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 43
+                clearCache: [
+                    43
+                ]
+                items: {
+                    P43_SNAPSHOT_ID: &P51_HEAD.
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P51_HEAD
+        }
+    )
+
+    process defaults (
+        name: Choose versions
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_key varchar2(500);
+                begin
+                    if :P51_HEAD is not null and (:P51_ARTIFACT is null or :P51_LAST is null) then
+                        ocd_ui.assert_in_project(:P51_HEAD);
+                        select artifact_type || '|' || identifier into :P51_ARTIFACT from ocd_snapshots where snapshot_id = :P51_HEAD;
+                    end if;
+                    if :P51_ARTIFACT is not null then
+                        if :P51_HEAD is not null then
+                            select max(artifact_type || '|' || identifier) into l_key from ocd_snapshots
+                             where snapshot_id = :P51_HEAD and project_id = ocd_ui.ctx_project;
+                        end if;
+                        if l_key is null or l_key <> :P51_ARTIFACT then
+                            -- another artifact was chosen: compare its two latest revisions
+                            select max(snapshot_id) keep (dense_rank last order by revision_no) into :P51_HEAD
+                              from ocd_snapshots
+                             where project_id = ocd_ui.ctx_project and artifact_type || '|' || identifier = :P51_ARTIFACT;
+                            :P51_BASE := null;
+                            :P51_LAST := null;
+                        end if;
+                        if :P51_LAST is null or :P51_LAST <> :P51_HEAD then
+                            if :P51_BASE is null then
+                                select max(b.snapshot_id) keep (dense_rank last order by b.revision_no) into :P51_BASE
+                                  from ocd_snapshots h
+                                  join ocd_snapshots b on b.project_id = h.project_id and b.artifact_type = h.artifact_type
+                                                      and b.identifier = h.identifier and b.revision_no < h.revision_no
+                                 where h.snapshot_id = :P51_HEAD;
+                            end if;
+                            :P51_LAST := :P51_HEAD;
+                            :P51_FILE := null;
+                        end if;
+                    else
+                        :P51_HEAD := null;
+                        :P51_BASE := null;
+                    end if;
+                    ocd_ui.assert_in_project(:P51_HEAD);
+                    ocd_ui.assert_in_project(:P51_BASE);
+                end;
+                ```
+        }
+        execution {
+            sequence: 100
+            point: beforeHeader
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 110
+        }
+        behavior {
+            target: {
+                page: 51
+            }
+        }
+    )
+
+    region summary (
+        name: O que mudou na integração
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select ocd_ui.status_badge(change_type) as change,
+                       decode(category, 'ACTIVITY', 'Atividade', 'MAPPING', 'Mapeamento', 'CONNECTION', 'Conexão', 'LOOKUP', 'Lookup',
+                              'SCHEMA', 'Esquema', 'PROPERTY', 'Propriedade', category) as category,
+                       name, detail
+                  from table(ocd_diff.summary(to_number(:P51_BASE), to_number(:P51_HEAD)))
+                ```
+        }
+        layout {
+            sequence: 120
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P51_HEAD
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhuma mudança funcional identificada.
+        }
+
+        column CHANGE (
+            heading {
+                heading: Mudança
+                alignment: start
+            }
+            layout {
+                sequence: 10
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column CATEGORY (
+            heading {
+                heading: Categoria
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column NAME (
+            heading {
+                heading: Item
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column DETAIL (
+            heading {
+                heading: Detalhe
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+    )
+
+    region files (
+        name: Arquivos alterados
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select file_no, ocd_ui.status_badge(change_type) as change,
+                       case when file_no = to_number(:P51_FILE) then '▶ ' end || cmp_path as cmp_path
+                  from (select rownum as file_no, f.* from table(ocd_diff.files(to_number(:P51_BASE), to_number(:P51_HEAD))) f)
+                 where change_type <> 'UNCHANGED'
+                 order by decode(change_type, 'MODIFIED', 1, 'ADDED', 2, 'REMOVED', 3, 4), cmp_path
+                ```
+        }
+        layout {
+            sequence: 130
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P51_HEAD
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Os arquivos são idênticos.
+        }
+
+        column FILE_NO (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column CHANGE (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column CMP_PATH (
+            type: link
+            heading {
+                heading: Arquivo (clique para ver)
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+            link {
+                target: {
+                    page: 51
+                    items: {
+                        P51_FILE: #FILE_NO#
+                    }
+                }
+                linkText: #CMP_PATH#
+            }
+        )
+    )
+
+    region diff (
+        name: Comparação lado a lado
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_path varchar2(1000);
+                    l_no   number := :P51_FILE;
+                begin
+                    ocd_ui.assert_in_project(:P51_HEAD);
+                    ocd_ui.assert_in_project(:P51_BASE);
+                    for r in (select rownum as file_no, f.* from table(ocd_diff.files(to_number(:P51_BASE), to_number(:P51_HEAD))) f) loop
+                        if r.file_no = l_no or (l_no is null and l_path is null and r.change_type in ('MODIFIED', 'ADDED', 'REMOVED')) then
+                            l_path := r.cmp_path;
+                        end if;
+                    end loop;
+                    if l_path is null then
+                        htp.p('<div class="ocd-note ocd-note--info">Selecione um arquivo na lista acima.</div>');
+                    else
+                        htp.p('<p><strong>' || apex_escape.html(l_path) || '</strong></p><div class="ocd-scroll">');
+                        apex_util.prn(p_clob => ocd_diff.html(:P51_BASE, :P51_HEAD, l_path), p_escape => false);
+                        htp.p('</div>');
+                    end if;
+                end;
+                ```
+        }
+        layout {
+            sequence: 140
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P51_HEAD
+        }
+        advanced {
+            htmlDomId: ocd-diff-region
+        }
+    )
+)

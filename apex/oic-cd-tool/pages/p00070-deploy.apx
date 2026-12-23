@@ -1,0 +1,443 @@
+page 70 (
+    name: Publicar
+    alias: DEPLOY
+    title: Publicar
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-writer
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region form (
+        name: Publicar uma versão em um ambiente
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P70_SNAPSHOT_ID (
+        type: selectList
+        label {
+            label: Versão
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select identifier || ' · r' || revision_no || nvl2(nullif(oic_version, '-'), ' · v' || oic_version, '')
+                       || nvl2(env_code, ' · de ' || env_code, '') || nvl2(message, ' · ' || substr(message, 1, 60), '') d,
+                       snapshot_id r
+                  from ocd_v_snapshots
+                 where project_id = ocd_ui.ctx_project and artifact_type <> 'CONNECTION'
+                 order by identifier, revision_no desc
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha a versão -
+        }
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P70_TARGET_ENV (
+        type: selectList
+        label {
+            label: Ambiente de destino
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.code || ' · ' || e.name d, e.env_id r
+                  from ocd_project_environments pe join ocd_environments e on e.env_id = pe.env_id
+                 where pe.project_id = ocd_ui.ctx_project and e.is_active = 'Y'
+                 order by decode(e.stage, 'DEV', 1, 'TEST', 2, 3), e.code
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha o destino -
+        }
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+    )
+
+    pageItem P70_RESULT (
+        type: hidden
+        layout {
+            sequence: 40
+            region: @form
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    region checks (
+        name: Verificações
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_stage ocd_environments.stage%type;
+                    l_code  ocd_environments.code%type;
+                    l_snap  ocd_v_snapshots%rowtype;
+                    l_req   ocd_projects.require_review%type;
+                    procedure note(p_kind varchar2, p_html varchar2) is
+                    begin
+                        htp.p('<div class="ocd-note ocd-note--' || p_kind || '">' || p_html || '</div>');
+                    end;
+                begin
+                    if :P70_SNAPSHOT_ID is null or :P70_TARGET_ENV is null then
+                        note('info', 'Escolha a versão e o destino. O artefato que já existir no destino é guardado como backup antes de ser substituído.');
+                        return;
+                    end if;
+                    ocd_ui.assert_in_project(:P70_SNAPSHOT_ID);
+                    ocd_ui.assert_env(:P70_TARGET_ENV);
+                    select stage, code into l_stage, l_code from ocd_environments where env_id = :P70_TARGET_ENV;
+                    select * into l_snap from ocd_v_snapshots where snapshot_id = :P70_SNAPSHOT_ID;
+                    select require_review into l_req from ocd_projects where project_id = ocd_ui.ctx_project;
+                    if l_stage = 'PROD' then
+                        note('danger', '<strong>ATENÇÃO: você vai alterar PRODUÇÃO (' || apex_escape.html(l_code) || ').</strong><br>'
+                             || 'Revise as diferenças antes. Para liberar o botão, digite o código do ambiente no campo de confirmação.');
+                    end if;
+                    if ocd_review.is_approved_yn(:P70_SNAPSHOT_ID) = 'Y' then
+                        note('ok', 'Esta versão tem code review aprovado.');
+                    elsif l_stage = 'PROD' and l_req = 'Y' then
+                        note('danger', 'Esta versão <strong>não tem revisão aprovada</strong> e o projeto exige aprovação para produção.');
+                    else
+                        note('warn', 'Esta versão ainda não tem code review aprovado.');
+                    end if;
+                    if l_stage <> 'DEV' and not ocd_ui.has_ctx_role('RELEASE_MANAGER') then
+                        note('danger', 'Somente o gestor de release publica em teste ou produção.');
+                    end if;
+                    if not ocd_oauth.has_token(:P70_TARGET_ENV) then
+                        note('warn', 'Você ainda não autorizou o ambiente de destino. Selecione-o na Visão geral e use "Conectar ao OIC".');
+                    end if;
+                end;
+                ```
+        }
+        layout {
+            sequence: 50
+            parentRegion: @form
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P70_ACTIVATE (
+        type: selectList
+        label {
+            label: Ativar depois de importar (integrações)
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Não;N,Sim;Y
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 60
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+    )
+
+    pageItem P70_CONFIRM (
+        type: textField
+        label {
+            label: Confirmação: digite o código do ambiente de produção
+        }
+        layout {
+            sequence: 70
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 30
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_environments where env_id = :P70_TARGET_ENV and stage = 'PROD'
+                ```
+        }
+    )
+
+    region form-buttons (
+        name: Botões
+        type: staticContent
+        layout {
+            sequence: 80
+            parentRegion: @form
+            slot: subRegions
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: [
+                #DEFAULT#
+                t-ButtonRegion--noPadding
+                t-ButtonRegion--noUI
+            ]
+        }
+    )
+
+    button compare (
+        buttonName: COMPARE
+        label: Ver diferenças
+        layout {
+            sequence: 90
+            region: @form-buttons
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-exchange
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 51
+                clearCache: [
+                    51
+                ]
+                items: {
+                    P51_HEAD: &P70_SNAPSHOT_ID.
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P70_SNAPSHOT_ID
+        }
+    )
+
+    button deploy (
+        buttonName: DEPLOY
+        label: Publicar
+        layout {
+            sequence: 100
+            region: @form-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-rocket
+        }
+        behavior {
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: Confirma a publicação no ambiente escolhido?
+            style: warning
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_environments where env_id = :P70_TARGET_ENV and stage <> 'PROD'
+                ```
+        }
+    )
+
+    button deploy-prod (
+        buttonName: DEPLOY_PROD
+        label: Publicar em PRODUÇÃO
+        layout {
+            sequence: 110
+            region: @form-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+                t-Button--danger
+            ]
+            icon: fa-exclamation-triangle
+        }
+        behavior {
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: PRODUÇÃO: esta ação altera o ambiente produtivo agora. Confirma?
+            style: warning
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_environments where env_id = :P70_TARGET_ENV and stage = 'PROD'
+                ```
+        }
+    )
+
+    validation chosen (
+        name: Version and target chosen
+        execution {
+            sequence: 120
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return :P70_SNAPSHOT_ID is not null and :P70_TARGET_ENV is not null;
+                ```
+        }
+        error {
+            errorMessage: Escolha a versão e o ambiente de destino.
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: DEPLOY,DEPLOY_PROD
+        }
+    )
+
+    validation confirm-prod (
+        name: Production confirmation
+        execution {
+            sequence: 130
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                for e in (select code, stage from ocd_environments where env_id = :P70_TARGET_ENV) loop
+                    return e.stage <> 'PROD' or nvl(upper(trim(:P70_CONFIRM)), '-') = upper(e.code);
+                end loop;
+                return false;
+                ```
+        }
+        error {
+            errorMessage: Para publicar em produção, digite exatamente o código do ambiente no campo de confirmação.
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: DEPLOY,DEPLOY_PROD
+        }
+    )
+
+    process deploy (
+        name: Deploy
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.assert_in_project(:P70_SNAPSHOT_ID);
+                ocd_ui.assert_env(:P70_TARGET_ENV);
+                :P70_RESULT := ocd_deploy.deploy(ocd_ui.ctx_project, :P70_SNAPSHOT_ID, :P70_TARGET_ENV, :P70_ACTIVATE);
+                :P70_CONFIRM := null;
+                ```
+        }
+        execution {
+            sequence: 140
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: DEPLOY,DEPLOY_PROD
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 150
+        }
+        behavior {
+            target: {
+                page: 71
+                items: {
+                    P71_DEPLOYMENT_ID: &P70_RESULT.
+                }
+            }
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: DEPLOY,DEPLOY_PROD
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 160
+        }
+        behavior {
+            target: {
+                page: 70
+            }
+        }
+    )
+)

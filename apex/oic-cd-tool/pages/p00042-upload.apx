@@ -1,0 +1,260 @@
+page 42 (
+    name: Enviar arquivo
+    alias: UPLOAD
+    title: Enviar arquivo
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+    }
+    security {
+        authorizationScheme: @ctx-writer
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region form (
+        name: Arquivo
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P42_TYPE (
+        type: selectList
+        label {
+            label: Tipo
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Integração (.iar);INTEGRATION,Lookup (.csv);LOOKUP,Biblioteca (.jar);LIBRARY
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        default {
+            type: static
+            staticValue: INTEGRATION
+        }
+    )
+
+    pageItem P42_IDENTIFIER (
+        type: textField
+        label {
+            label: Identificador (código)
+        }
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Ex.: ORDER_SYNC
+        }
+        validation {
+            valueRequired: true
+            maxLength: 400
+        }
+    )
+
+    pageItem P42_VERSION (
+        type: textField
+        label {
+            label: Versão no OIC
+        }
+        layout {
+            sequence: 40
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Ex.: 01.00.0000
+        }
+        validation {
+            maxLength: 30
+        }
+        help {
+            helpText: Obrigatória para integrações.
+        }
+    )
+
+    pageItem P42_FILE (
+        type: fileUpload
+        label {
+            label: Arquivo
+        }
+        layout {
+            sequence: 50
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        storage {
+            type: appTempFiles
+        }
+    )
+
+    pageItem P42_MESSAGE (
+        type: textarea
+        label {
+            label: Mensagem
+        }
+        layout {
+            sequence: 60
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 3
+        }
+        validation {
+            maxLength: 4000
+        }
+    )
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 70
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancelar
+        layout {
+            sequence: 80
+            region: @actions
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+            executeValidations: false
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action native-dialog-cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    button send (
+        buttonName: SEND
+        label: Guardar versão
+        layout {
+            sequence: 90
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process send (
+        name: Upload
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_name apex_application_temp_files.filename%type;
+                    l_blob blob;
+                    l_id   number;
+                begin
+                    select filename, blob_content into l_name, l_blob
+                      from apex_application_temp_files where name = :P42_FILE;
+                    l_id := ocd_snapshot.upload(ocd_ui.ctx_project, :P42_TYPE, :P42_IDENTIFIER, nvl(:P42_VERSION, '-'),
+                                                l_name, l_blob, :P42_MESSAGE);
+                end;
+                ```
+        }
+        execution {
+            sequence: 100
+        }
+        successMessage {
+            successMessage: Versão guardada.
+        }
+        serverSideCondition {
+            whenButtonPressed: @send
+        }
+    )
+
+    process close-dialog (
+        name: Close dialog
+        type: closeDialog
+        execution {
+            sequence: 990
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: SEND
+        }
+    )
+)

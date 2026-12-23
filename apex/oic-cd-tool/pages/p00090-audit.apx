@@ -1,0 +1,203 @@
+page 90 (
+    name: Auditoria
+    alias: AUDIT
+    title: Auditoria
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-project-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region filters (
+        name: Filtros
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P90_SCOPE (
+        type: selectList
+        label {
+            label: Mostrar
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Projeto atual;PROJECT,Tudo (administrador da plataforma);ALL
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 20
+            region: @filters
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        default {
+            type: static
+            staticValue: PROJECT
+        }
+    )
+
+    pageItem P90_SEARCH (
+        type: textField
+        label {
+            label: Buscar por usuário, ação ou detalhe
+        }
+        settings {
+            submitWhenEnterPressed: true
+        }
+        layout {
+            sequence: 30
+            region: @filters
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 200
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 40
+        }
+        behavior {
+            target: {
+                page: 90
+            }
+        }
+    )
+
+    region audit (
+        name: Quem fez o quê
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select l.at_time, l.username, l.action, p.name as project_name, e.code as env_code, l.detail
+                  from ocd_audit_log l
+                  left join ocd_projects p on p.project_id = l.project_id
+                  left join ocd_environments e on e.env_id = l.env_id
+                 where (l.project_id = ocd_ui.ctx_project
+                        or (:P90_SCOPE = 'ALL' and ocd_sec.has_role_yn(null, 'NONE') = 'Y'))
+                   and (:P90_SEARCH is null or instr(upper(l.username || ' ' || l.action || ' ' || l.detail), upper(:P90_SEARCH)) > 0)
+                 order by l.audit_id desc
+                ```
+        }
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhum registro.
+        }
+
+        column AT_TIME (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 10
+            }
+        )
+
+        column USERNAME (
+            heading {
+                heading: Usuário
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column ACTION (
+            heading {
+                heading: Ação
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column PROJECT_NAME (
+            heading {
+                heading: Projeto
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column ENV_CODE (
+            heading {
+                heading: Ambiente
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column DETAIL (
+            heading {
+                heading: Detalhe
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+    )
+)

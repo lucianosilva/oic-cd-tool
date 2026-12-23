@@ -1,0 +1,163 @@
+page 30 (
+    name: Autorização do OIC
+    alias: OAUTH-CALLBACK
+    title: Autorização do OIC
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @active-user
+        pageAccessProtection: unrestricted
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region result (
+        name: Autorização do OIC
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                htp.p('<div class="ocd-note ocd-note--' || case when :P30_OK = 'Y' then 'ok' else 'danger' end || '">'
+                      || apex_escape.html(nvl(:P30_MESSAGE, 'Nada para autorizar. Use o botão "Conectar ao OIC" na visão geral do projeto.'))
+                      || '</div>');
+                ```
+        }
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P30_STATE (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @result
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+        settings {
+            valueProtected: false
+        }
+    )
+
+    pageItem P30_CODE (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @result
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+        settings {
+            valueProtected: false
+        }
+    )
+
+    pageItem P30_ERROR (
+        type: hidden
+        layout {
+            sequence: 40
+            region: @result
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+        settings {
+            valueProtected: false
+        }
+    )
+
+    pageItem P30_OK (
+        type: hidden
+        layout {
+            sequence: 50
+            region: @result
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: restricted
+        }
+    )
+
+    pageItem P30_MESSAGE (
+        type: hidden
+        layout {
+            sequence: 60
+            region: @result
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: restricted
+        }
+    )
+
+    button back (
+        buttonName: BACK
+        label: Ir para a visão geral
+        layout {
+            sequence: 70
+            region: @result
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 20
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process complete (
+        name: Complete authorization
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                begin
+                    :P30_OK := 'N';
+                    :P30_MESSAGE := null;
+                    if :P30_STATE is not null then
+                        if :P30_ERROR is not null then
+                            :P30_MESSAGE := 'O identity domain não autorizou o acesso: ' || substr(:P30_ERROR, 1, 500);
+                        else
+                            ocd_oauth.complete_authorization(:P30_STATE, :P30_CODE);
+                            :P30_OK := 'Y';
+                            :P30_MESSAGE := 'Pronto! Seu usuário do OIC foi autorizado neste ambiente.';
+                        end if;
+                    end if;
+                    :P30_STATE := null;
+                    :P30_CODE := null;
+                exception
+                    when others then
+                        :P30_STATE := null;
+                        :P30_CODE := null;
+                        :P30_MESSAGE := ocd_ui.translate_error(regexp_replace(sqlerrm, '^ORA-\d+: ', ''));
+                end;
+                ```
+        }
+        execution {
+            sequence: 80
+            point: beforeHeader
+        }
+    )
+)

@@ -1,0 +1,271 @@
+page 71 (
+    name: Publicações
+    alias: DEPLOYMENTS
+    title: Publicações
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region top (
+        name: Resultado
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P71_DEPLOYMENT_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @top
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    region result (
+        name: Resultado da publicação
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                for r in (select * from ocd_v_deployments where deployment_id = :P71_DEPLOYMENT_ID and project_id = ocd_ui.ctx_project) loop
+                    htp.p('<div class="ocd-note ocd-note--' || case r.status when 'SUCCESS' then 'ok' else 'danger' end || '">'
+                          || ocd_ui.status_badge(r.status) || ' <strong>' || apex_escape.html(r.identifier) || '</strong> em '
+                          || ocd_ui.stage_badge(r.stage, r.env_code)
+                          || case when r.status <> 'SUCCESS' then '<br>' || apex_escape.html(r.response_excerpt) end
+                          || case when r.backup_snapshot_id is not null then
+                               '<br>O que estava no destino foi guardado como backup: para voltar atrás, publique a versão de backup.' end
+                          || '</div>');
+                end loop;
+                ```
+        }
+        layout {
+            sequence: 30
+            parentRegion: @top
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region history (
+        name: Histórico de publicações
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select d.deployment_id, d.started_at, ocd_ui.stage_badge(d.stage, d.env_code) as env, d.identifier,
+                       case when d.revision_no is not null then 'r' || d.revision_no end as revision,
+                       decode(d.action, 'IMPORT_ADD', 'Importação (novo)', 'IMPORT_REPLACE', 'Importação (substituição)',
+                              'ACTIVATE', 'Ativação', 'DEACTIVATE', 'Desativação', 'LOOKUP_MERGE', 'Valores de lookup', d.action) as action,
+                       ocd_ui.status_badge(d.status) as status, d.requested_by_name,
+                       case when d.status = 'FAILED' then substr(d.response_excerpt, 1, 300) end as error,
+                       case when d.backup_snapshot_id is not null then 'Baixar backup' end as backup,
+                       case when d.backup_snapshot_id is not null then 'Restaurar' end as restore,
+                       d.backup_snapshot_id
+                  from ocd_v_deployments d
+                 where d.project_id = ocd_ui.ctx_project
+                 order by d.started_at desc
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhuma publicação neste projeto ainda.
+        }
+
+        column DEPLOYMENT_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column STARTED_AT (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column ENV (
+            heading {
+                heading: Ambiente
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column IDENTIFIER (
+            heading {
+                heading: Artefato
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column REVISION (
+            heading {
+                heading: Versão
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column ACTION (
+            heading {
+                heading: Ação
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+
+        column STATUS (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column REQUESTED_BY_NAME (
+            heading {
+                heading: Por
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+        )
+
+        column ERROR (
+            heading {
+                heading: Erro
+                alignment: start
+            }
+            layout {
+                sequence: 90
+            }
+        )
+
+        column BACKUP (
+            type: link
+            heading {
+                heading: Backup
+                alignment: start
+            }
+            layout {
+                sequence: 100
+            }
+            link {
+                target: {
+                    page: 43
+                    items: {
+                        P43_SNAPSHOT_ID: #BACKUP_SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        43
+                    ]
+                }
+                linkText: #BACKUP#
+            }
+        )
+
+        column RESTORE (
+            type: link
+            heading {
+                heading: Voltar atrás
+                alignment: start
+            }
+            layout {
+                sequence: 110
+            }
+            link {
+                target: {
+                    page: 70
+                    items: {
+                        P70_SNAPSHOT_ID: #BACKUP_SNAPSHOT_ID#
+                    }
+                    clearCache: [
+                        70
+                    ]
+                }
+                linkText: #RESTORE#
+            }
+            security {
+                authorizationScheme: @ctx-writer
+            }
+        )
+
+        column BACKUP_SNAPSHOT_ID (
+            type: hidden
+            layout {
+                sequence: 120
+            }
+        )
+    )
+)

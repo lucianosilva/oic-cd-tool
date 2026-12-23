@@ -1,0 +1,457 @@
+page 40 (
+    name: Artefatos do OIC
+    alias: ARTIFACTS
+    title: Artefatos do OIC
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button connect (
+        buttonName: CONNECT
+        label: Conectar ao OIC
+        layout {
+            sequence: 20
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-plug
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: OCD_ENV_ID
+        }
+    )
+
+    button upload (
+        buttonName: UPLOAD
+        label: Enviar arquivo
+        layout {
+            sequence: 30
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-upload
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 42
+                clearCache: [
+                    42
+                ]
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+    )
+
+    button refresh (
+        buttonName: REFRESH
+        label: Atualizar metadados
+        layout {
+            sequence: 40
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-refresh
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: OCD_ENV_ID
+        }
+    )
+
+    process connect (
+        name: Connect to OIC
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                apex_util.redirect_url(ocd_ui.connect_url(ocd_ui.ctx_env));
+                ```
+        }
+        execution {
+            sequence: 50
+        }
+        serverSideCondition {
+            whenButtonPressed: @connect
+        }
+    )
+
+    process refresh (
+        name: Refresh metadata
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_n number;
+                begin
+                    ocd_ui.assert_env(ocd_ui.ctx_env);
+                    l_n := ocd_sync.refresh(ocd_ui.ctx_project, ocd_ui.ctx_env);
+                    apex_application.g_print_success_message := 'Metadados atualizados: ' || l_n || ' artefato(s) no escopo do projeto.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 60
+        }
+        serverSideCondition {
+            whenButtonPressed: @refresh
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 70
+        }
+        behavior {
+            target: {
+                page: 40
+            }
+        }
+    )
+
+    region filters (
+        name: Filtros
+        type: staticContent
+        layout {
+            sequence: 80
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P40_TYPE (
+        type: selectList
+        label {
+            label: Tipo
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Integrações;INTEGRATION,Lookups;LOOKUP,Bibliotecas;LIBRARY,Conexões;CONNECTION
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: Todos os tipos
+        }
+        layout {
+            sequence: 10
+            region: @filters
+            slot: regionBody
+            columnSpan: 3
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P40_REMOVED (
+        type: selectList
+        label {
+            label: Removidos do OIC
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Ocultar;N,Mostrar;Y
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 20
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 3
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+        default {
+            type: static
+            staticValue: N
+        }
+    )
+
+    pageItem P40_SEARCH (
+        type: textField
+        label {
+            label: Buscar por nome ou identificador
+        }
+        settings {
+            submitWhenEnterPressed: true
+        }
+        layout {
+            sequence: 30
+            region: @filters
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 200
+        }
+    )
+
+    region artifacts (
+        name: Artefatos no ambiente selecionado
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select a.artifact_id,
+                       decode(a.artifact_type, 'INTEGRATION', 'Integração', 'LOOKUP', 'Lookup', 'LIBRARY', 'Biblioteca', 'Conexão') as type_name,
+                       a.name, a.identifier, nullif(a.oic_version, '-') as oic_version,
+                       ocd_ui.status_badge(a.status) || case when a.is_removed = 'Y' then ' ' || ocd_ui.badge('Removido', 'danger') end as status,
+                       nvl(a.oic_project_code, 'Solta') as scope,
+                       a.oic_updated_at, a.oic_updated_by,
+                       (select count(*) from ocd_snapshots s where s.project_id = a.project_id
+                           and s.artifact_type = a.artifact_type and s.identifier = a.identifier) as versions
+                  from ocd_v_project_artifacts a
+                 where a.project_id = ocd_ui.ctx_project
+                   and a.env_id = ocd_ui.ctx_env
+                   and (:P40_TYPE is null or a.artifact_type = :P40_TYPE)
+                   and (a.is_removed = 'N' or :P40_REMOVED = 'Y')
+                   and (:P40_SEARCH is null or instr(upper(a.name || ' ' || a.identifier), upper(:P40_SEARCH)) > 0)
+                 order by decode(a.artifact_type, 'INTEGRATION', 1, 'LOOKUP', 2, 'LIBRARY', 3, 4), a.name, a.oic_version desc
+                ```
+        }
+        layout {
+            sequence: 120
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nada encontrado. Conecte-se ao OIC e use "Atualizar metadados" para trazer o que existe no ambiente.
+        }
+
+        column ARTIFACT_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column TYPE_NAME (
+            heading {
+                heading: Tipo
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column NAME (
+            type: link
+            heading {
+                heading: Nome
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+            link {
+                target: {
+                    page: 41
+                    items: {
+                        P41_ARTIFACT_ID: #ARTIFACT_ID#
+                    }
+                    clearCache: [
+                        41
+                    ]
+                }
+                linkText: #NAME#
+            }
+        )
+
+        column IDENTIFIER (
+            heading {
+                heading: Identificador
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column OIC_VERSION (
+            heading {
+                heading: Versão
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column STATUS (
+            heading {
+                heading: Status
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column SCOPE (
+            heading {
+                heading: Projeto OIC
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+
+        column OIC_UPDATED_AT (
+            heading {
+                heading: Alterado no OIC
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+        )
+
+        column OIC_UPDATED_BY (
+            heading {
+                heading: Por
+                alignment: start
+            }
+            layout {
+                sequence: 90
+            }
+        )
+
+        column VERSIONS (
+            heading {
+                heading: Versões guardadas
+                alignment: start
+            }
+            layout {
+                sequence: 100
+            }
+        )
+    )
+
+    dynamicAction reload-after-dialog (
+        name: Reload after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: jsExpression
+            javaScriptExpression: window
+        }
+
+        action native-javascript (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    apex.navigation.redirect(window.location.href);
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+)

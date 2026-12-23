@@ -1,0 +1,143 @@
+page 9999 (
+    name: Entrar
+    alias: LOGIN
+    title: OIC CD Tool - Entrar
+    appearance {
+        pageTemplate: @/login
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+        cursorFocus: firstItemOnPage
+    }
+
+    region login (
+        name: OIC CD Tool
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/login
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P9999_USERNAME (
+        type: textField
+        label {
+            label: Usuário
+        }
+        layout {
+            sequence: 20
+            region: @login
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+        advanced {
+            customAttributes: autocomplete="username"
+        }
+    )
+
+    pageItem P9999_PASSWORD (
+        type: password
+        label {
+            label: Senha
+        }
+        layout {
+            sequence: 30
+            region: @login
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+        sessionState {
+            storage: request
+        }
+        advanced {
+            customAttributes: autocomplete="current-password"
+        }
+    )
+
+    button login (
+        buttonName: LOGIN
+        label: Entrar
+        layout {
+            sequence: 40
+            region: @login
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process go-setup (
+        name: Redirect to first setup
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                if ocd_sec.needs_setup then
+                    apex_util.redirect_url(apex_page.get_url(p_page => 2));
+                end if;
+                ```
+        }
+        execution {
+            sequence: 50
+            point: beforeHeader
+        }
+    )
+
+    process login (
+        name: Login
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                apex_authentication.login(p_username => :P9999_USERNAME, p_password => :P9999_PASSWORD);
+                ```
+        }
+        execution {
+            sequence: 60
+        }
+    )
+
+    process clear (
+        name: Clear page cache
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                apex_util.clear_page_cache(9999);
+                ```
+        }
+        execution {
+            sequence: 70
+        }
+    )
+)

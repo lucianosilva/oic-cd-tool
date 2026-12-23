@@ -1,0 +1,340 @@
+page 21 (
+    name: Ambientes
+    alias: ENVIRONMENTS
+    title: Ambientes
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button new (
+        buttonName: NEW
+        label: Novo ambiente
+        layout {
+            sequence: 20
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-plus
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 22
+                clearCache: [
+                    22
+                ]
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @manage-envs
+        }
+    )
+
+    pageItem P21_LINK (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @actions
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P21_UNLINK (
+        type: hidden
+        layout {
+            sequence: 40
+            region: @actions
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    process link (
+        name: Link environment
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_admin.link_environment(ocd_ui.ctx_project, :P21_LINK);
+                :P21_LINK := null;
+                ocd_ui.init_context;
+                apex_application.g_print_success_message := 'Ambiente vinculado ao projeto.';
+                ```
+        }
+        execution {
+            sequence: 50
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P21_LINK
+        }
+    )
+
+    process unlink (
+        name: Unlink environment
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_admin.unlink_environment(ocd_ui.ctx_project, :P21_UNLINK);
+                :P21_UNLINK := null;
+                ocd_ui.init_context;
+                apex_application.g_print_success_message := 'Ambiente desvinculado.';
+                ```
+        }
+        execution {
+            sequence: 60
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P21_UNLINK
+        }
+    )
+
+    region envs (
+        name: Ambientes da organização
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.env_id, ocd_ui.stage_badge(e.stage, e.code) as code, e.name, e.base_url, e.service_instance,
+                       case when pe.env_id is not null then ocd_ui.badge('Vinculado', 'ok') else ocd_ui.badge('Não vinculado', 'muted') end as linked,
+                       case when pe.env_id is null then 'Vincular' end as link_action,
+                       case when pe.env_id is not null then 'Desvincular' end as unlink_action,
+                       'Editar' as edit_action
+                  from ocd_environments e
+                  left join ocd_project_environments pe on pe.env_id = e.env_id and pe.project_id = ocd_ui.ctx_project
+                 where e.org_id = ocd_ui.ctx_org
+                 order by decode(e.stage, 'DEV', 1, 'TEST', 2, 3), e.code
+                ```
+        }
+        layout {
+            sequence: 70
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhum ambiente cadastrado nesta organização.
+        }
+
+        column ENV_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column CODE (
+            heading {
+                heading: Ambiente
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column NAME (
+            heading {
+                heading: Nome
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column BASE_URL (
+            heading {
+                heading: URL do OIC
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column SERVICE_INSTANCE (
+            heading {
+                heading: Instância
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column LINKED (
+            heading {
+                heading: Neste projeto
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column LINK_ACTION (
+            type: link
+            heading {
+                heading: Vincular
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+            link {
+                target: {
+                    page: 21
+                    items: {
+                        P21_LINK: #ENV_ID#
+                    }
+                }
+                linkText: #LINK_ACTION#
+            }
+            security {
+                authorizationScheme: @ctx-project-admin
+            }
+        )
+
+        column UNLINK_ACTION (
+            type: link
+            heading {
+                heading: Desvincular
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+            link {
+                target: {
+                    page: 21
+                    items: {
+                        P21_UNLINK: #ENV_ID#
+                    }
+                }
+                linkText: #UNLINK_ACTION#
+            }
+            security {
+                authorizationScheme: @ctx-project-admin
+            }
+        )
+
+        column EDIT_ACTION (
+            type: link
+            heading {
+                heading: Configuração
+                alignment: start
+            }
+            layout {
+                sequence: 90
+            }
+            link {
+                target: {
+                    page: 22
+                    items: {
+                        P22_ENV_ID: #ENV_ID#
+                    }
+                    clearCache: [
+                        22
+                    ]
+                }
+                linkText: #EDIT_ACTION#
+            }
+            security {
+                authorizationScheme: @manage-envs
+            }
+        )
+    )
+
+    dynamicAction reload-after-dialog (
+        name: Reload after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: jsExpression
+            javaScriptExpression: window
+        }
+
+        action native-javascript (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    apex.navigation.redirect(window.location.href);
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+)

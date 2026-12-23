@@ -1,0 +1,315 @@
+page 14 (
+    name: Gerenciar usuário
+    alias: USER
+    title: Gerenciar usuário
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+    }
+    security {
+        authorizationScheme: @platform-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region form (
+        name: Usuário
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P14_USER_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P14_NAME (
+        type: displayOnly
+        label {
+            label: Usuário
+        }
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        source {
+            type: sqlQuerySingleValue
+            sqlQuery:
+                ```sql
+                select full_name || ' (' || username || ')' from ocd_users where user_id = :P14_USER_ID
+                ```
+            used: always
+        }
+    )
+
+    pageItem P14_PASSWORD (
+        type: password
+        label {
+            label: Nova senha temporária
+        }
+        layout {
+            sequence: 40
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 200
+        }
+        sessionState {
+            storage: request
+        }
+        help {
+            helpText: O usuário precisará trocar a senha no próximo acesso.
+        }
+    )
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 50
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button deactivate (
+        buttonName: DEACTIVATE
+        label: Desativar
+        layout {
+            sequence: 60
+            region: @actions
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            executeValidations: false
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: Desativar este usuário?
+            style: warning
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_users where user_id = :P14_USER_ID and is_active = 'Y'
+                ```
+        }
+    )
+
+    button activate (
+        buttonName: ACTIVATE
+        label: Reativar
+        layout {
+            sequence: 70
+            region: @actions
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            executeValidations: false
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_users where user_id = :P14_USER_ID and is_active = 'N'
+                ```
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancelar
+        layout {
+            sequence: 80
+            region: @actions
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+            executeValidations: false
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action native-dialog-cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    button reset (
+        buttonName: RESET
+        label: Redefinir senha
+        layout {
+            sequence: 90
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    validation password (
+        name: Password required
+        execution {
+            sequence: 100
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return :P14_PASSWORD is not null;
+                ```
+        }
+        error {
+            errorMessage: Informe a senha temporária.
+            associatedItem: @P14_PASSWORD
+        }
+        serverSideCondition {
+            whenButtonPressed: @reset
+        }
+    )
+
+    process reset (
+        name: Reset password
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_admin.reset_password(:P14_USER_ID, :P14_PASSWORD);
+                ```
+        }
+        execution {
+            sequence: 110
+        }
+        successMessage {
+            successMessage: Senha redefinida.
+        }
+        serverSideCondition {
+            whenButtonPressed: @reset
+        }
+    )
+
+    process deactivate (
+        name: Deactivate
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_admin.set_user_active(:P14_USER_ID, 'N');
+                ```
+        }
+        execution {
+            sequence: 120
+        }
+        successMessage {
+            successMessage: Usuário desativado.
+        }
+        serverSideCondition {
+            whenButtonPressed: @deactivate
+        }
+    )
+
+    process activate (
+        name: Activate
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_admin.set_user_active(:P14_USER_ID, 'Y');
+                ```
+        }
+        execution {
+            sequence: 130
+        }
+        successMessage {
+            successMessage: Usuário reativado.
+        }
+        serverSideCondition {
+            whenButtonPressed: @activate
+        }
+    )
+
+    process close-dialog (
+        name: Close dialog
+        type: closeDialog
+        execution {
+            sequence: 990
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: RESET,DEACTIVATE,ACTIVATE
+        }
+    )
+)

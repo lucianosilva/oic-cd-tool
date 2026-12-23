@@ -1,0 +1,430 @@
+page 20 (
+    name: Visão geral do projeto
+    alias: WORKSPACE
+    title: Visão geral do projeto
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P20_PROJECT (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @actions
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P20_CONNECT_ENV (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @actions
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    button edit (
+        buttonName: EDIT
+        label: Editar projeto
+        layout {
+            sequence: 40
+            region: @actions
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-pencil
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 12
+                clearCache: [
+                    12
+                ]
+                items: {
+                    P12_PROJECT_ID: &OCD_PROJECT_ID.
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-project-admin
+        }
+    )
+
+    button connect (
+        buttonName: CONNECT
+        label: Conectar ao OIC
+        layout {
+            sequence: 50
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-plug
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: OCD_ENV_ID
+        }
+    )
+
+    button refresh (
+        buttonName: REFRESH
+        label: Atualizar metadados
+        layout {
+            sequence: 60
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-refresh
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: OCD_ENV_ID
+        }
+    )
+
+    process select-project (
+        name: Select project
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.set_context(:P20_PROJECT);
+                :P20_PROJECT := null;
+                ```
+        }
+        execution {
+            sequence: 70
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P20_PROJECT
+        }
+    )
+
+    process connect-env (
+        name: Connect environment from list
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_env number := :P20_CONNECT_ENV;
+                begin
+                    :P20_CONNECT_ENV := null;
+                    apex_util.redirect_url(ocd_ui.connect_url(l_env));
+                end;
+                ```
+        }
+        execution {
+            sequence: 80
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P20_CONNECT_ENV
+        }
+    )
+
+    process connect (
+        name: Connect to OIC
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                apex_util.redirect_url(ocd_ui.connect_url(ocd_ui.ctx_env));
+                ```
+        }
+        execution {
+            sequence: 90
+        }
+        serverSideCondition {
+            whenButtonPressed: @connect
+        }
+    )
+
+    process refresh (
+        name: Refresh metadata
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_n number;
+                begin
+                    ocd_ui.assert_env(ocd_ui.ctx_env);
+                    l_n := ocd_sync.refresh(ocd_ui.ctx_project, ocd_ui.ctx_env);
+                    apex_application.g_print_success_message := 'Metadados atualizados: ' || l_n || ' artefato(s) no escopo do projeto.';
+                end;
+                ```
+        }
+        execution {
+            sequence: 100
+        }
+        serverSideCondition {
+            whenButtonPressed: @refresh
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 110
+        }
+        behavior {
+            target: {
+                page: 20
+            }
+        }
+    )
+
+    region kpis (
+        name: Resumo do projeto
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    procedure kpi(p_value number, p_label varchar2, p_page number) is
+                    begin
+                        htp.p('<a class="ocd-kpi" href="' || apex_escape.html_attribute(apex_page.get_url(p_page => p_page))
+                              || '"><b>' || p_value || '</b><span>' || apex_escape.html(p_label) || '</span></a>');
+                    end;
+                begin
+                    htp.p('<div class="ocd-kpis">');
+                    for r in (select count(case when artifact_type = 'INTEGRATION' then 1 end) i,
+                                     count(case when artifact_type = 'LOOKUP' then 1 end) l,
+                                     count(case when artifact_type = 'LIBRARY' then 1 end) b,
+                                     count(case when artifact_type = 'CONNECTION' then 1 end) c
+                                from ocd_v_project_artifacts
+                               where project_id = ocd_ui.ctx_project and env_id = ocd_ui.ctx_env and is_removed = 'N') loop
+                        kpi(r.i, 'integrações no ambiente', 40);
+                        kpi(r.l, 'lookups', 40);
+                        kpi(r.b, 'bibliotecas', 40);
+                        kpi(r.c, 'conexões', 40);
+                    end loop;
+                    for r in (select count(*) n from ocd_snapshots where project_id = ocd_ui.ctx_project) loop
+                        kpi(r.n, 'versões guardadas', 50);
+                    end loop;
+                    for r in (select count(*) n from ocd_reviews where project_id = ocd_ui.ctx_project and status = 'OPEN') loop
+                        kpi(r.n, 'revisões abertas', 60);
+                    end loop;
+                    htp.p('</div>');
+                end;
+                ```
+        }
+        layout {
+            sequence: 120
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region envs (
+        name: Ambientes do projeto
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.env_id, ocd_ui.stage_badge(e.stage, e.code) as code, e.name,
+                       case when ocd_oauth.has_token_yn(e.env_id) = 'Y' then ocd_ui.badge('Conectado', 'ok')
+                            else ocd_ui.badge('Não autorizado', 'warn') end as connection,
+                       case when ocd_oauth.has_token_yn(e.env_id) = 'Y' then 'Autorizar de novo' else 'Conectar ao OIC' end as action,
+                       (select max(refreshed_at) from ocd_v_project_artifacts a
+                         where a.project_id = pe.project_id and a.env_id = e.env_id) as refreshed_at
+                  from ocd_project_environments pe
+                  join ocd_environments e on e.env_id = pe.env_id
+                 where pe.project_id = ocd_ui.ctx_project
+                 order by decode(e.stage, 'DEV', 1, 'TEST', 2, 3), e.code
+                ```
+        }
+        layout {
+            sequence: 130
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhum ambiente vinculado. Vincule em "Ambientes".
+        }
+
+        column ENV_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column CODE (
+            heading {
+                heading: Ambiente
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column NAME (
+            heading {
+                heading: Nome
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column CONNECTION (
+            heading {
+                heading: Meu acesso
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column REFRESHED_AT (
+            heading {
+                heading: Última atualização
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column ACTION (
+            type: link
+            heading {
+                heading: Ação
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+            link {
+                target: {
+                    page: 20
+                    items: {
+                        P20_CONNECT_ENV: #ENV_ID#
+                    }
+                }
+                linkText: #ACTION#
+            }
+        )
+    )
+
+    dynamicAction reload-after-dialog (
+        name: Reload after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: jsExpression
+            javaScriptExpression: window
+        }
+
+        action native-javascript (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    apex.navigation.redirect(window.location.href);
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+)

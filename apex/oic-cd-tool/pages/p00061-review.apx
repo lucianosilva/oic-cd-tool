@@ -1,0 +1,862 @@
+page 61 (
+    name: Revisão
+    alias: REVIEW
+    title: Revisão
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-member
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region head (
+        name: Revisão
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P61_REVIEW_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @head
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P61_BASE (
+        type: hidden
+        layout {
+            sequence: 30
+            region: @head
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P61_HEAD (
+        type: hidden
+        layout {
+            sequence: 40
+            region: @head
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    pageItem P61_FILE (
+        type: hidden
+        layout {
+            sequence: 50
+            region: @head
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    process load (
+        name: Load review
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_review(:P61_REVIEW_ID);
+                select base_snapshot_id, head_snapshot_id into :P61_BASE, :P61_HEAD
+                  from ocd_reviews where review_id = :P61_REVIEW_ID;
+                ```
+        }
+        execution {
+            sequence: 60
+            point: beforeHeader
+        }
+    )
+
+    region meta (
+        name: Dados da revisão
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    procedure row_(p_label varchar2, p_value varchar2, p_html boolean default false) is
+                    begin
+                        htp.p('<div><dt>' || apex_escape.html(p_label) || '</dt><dd>'
+                              || case when p_html then p_value else apex_escape.html(nvl(p_value, '-')) end || '</dd></div>');
+                    end;
+                begin
+                    ocd_ui.guard_review(:P61_REVIEW_ID);
+                    for r in (select * from ocd_v_reviews where review_id = :P61_REVIEW_ID) loop
+                        htp.p('<h2>' || apex_escape.html(r.title) || '</h2><dl class="ocd-meta">');
+                        row_('Situação', ocd_ui.status_badge(r.status), true);
+                        row_('Artefato', r.identifier);
+                        row_('Versões', case when r.base_revision is null then 'novo' else 'r' || r.base_revision end || ' → r' || r.head_revision);
+                        row_('Autor', r.author_name);
+                        row_('Aberta em', to_char(r.created_at, 'DD/MM/YYYY HH24:MI'));
+                        if r.reviewer_name is not null then
+                            row_('Decisão por', r.reviewer_name);
+                            row_('Decidida em', to_char(r.decided_at, 'DD/MM/YYYY HH24:MI'));
+                        end if;
+                        htp.p('</dl>');
+                        if r.description is not null then
+                            htp.p('<p>' || apex_escape.html(r.description) || '</p>');
+                        end if;
+                        if r.decision_note is not null then
+                            htp.p('<div class="ocd-note ocd-note--info">' || apex_escape.html(r.decision_note) || '</div>');
+                        end if;
+                        if r.status <> 'APPROVED' and r.author_id = ocd_sec.current_user_id then
+                            htp.p('<div class="ocd-note ocd-note--info">Esta mudança é sua: outra pessoa precisa aprovar.</div>');
+                        end if;
+                    end loop;
+                end;
+                ```
+        }
+        layout {
+            sequence: 70
+            parentRegion: @head
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button back (
+        buttonName: BACK
+        label: Voltar
+        layout {
+            sequence: 80
+            region: @head
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 60
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button deploy (
+        buttonName: DEPLOY
+        label: Publicar esta versão
+        layout {
+            sequence: 90
+            region: @head
+            slot: edit
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-rocket
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 70
+                clearCache: [
+                    70
+                ]
+                items: {
+                    P70_SNAPSHOT_ID: &P61_HEAD.
+                }
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_reviews where review_id = :P61_REVIEW_ID and status = 'APPROVED'
+                ```
+        }
+    )
+
+    region summary (
+        name: O que mudou na integração
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select ocd_ui.status_badge(change_type) as change,
+                       decode(category, 'ACTIVITY', 'Atividade', 'MAPPING', 'Mapeamento', 'CONNECTION', 'Conexão', 'LOOKUP', 'Lookup',
+                              'SCHEMA', 'Esquema', 'PROPERTY', 'Propriedade', category) as category,
+                       name, detail
+                  from table(ocd_diff.summary(to_number(:P61_BASE), to_number(:P61_HEAD)))
+                ```
+        }
+        layout {
+            sequence: 100
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P61_HEAD
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhuma mudança funcional identificada.
+        }
+
+        column CHANGE (
+            heading {
+                heading: Mudança
+                alignment: start
+            }
+            layout {
+                sequence: 10
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column CATEGORY (
+            heading {
+                heading: Categoria
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column NAME (
+            heading {
+                heading: Item
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column DETAIL (
+            heading {
+                heading: Detalhe
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+    )
+
+    region files (
+        name: Arquivos alterados
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select file_no, ocd_ui.status_badge(change_type) as change,
+                       case when file_no = to_number(:P61_FILE) then '▶ ' end || cmp_path as cmp_path
+                  from (select rownum as file_no, f.* from table(ocd_diff.files(to_number(:P61_BASE), to_number(:P61_HEAD))) f)
+                 where change_type <> 'UNCHANGED'
+                 order by decode(change_type, 'MODIFIED', 1, 'ADDED', 2, 'REMOVED', 3, 4), cmp_path
+                ```
+        }
+        layout {
+            sequence: 110
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P61_HEAD
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Os arquivos são idênticos.
+        }
+
+        column FILE_NO (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column CHANGE (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column CMP_PATH (
+            type: link
+            heading {
+                heading: Arquivo (clique para ver)
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+            link {
+                target: {
+                    page: 61
+                    items: {
+                        P61_FILE: #FILE_NO#
+                    }
+                }
+                linkText: #CMP_PATH#
+            }
+        )
+    )
+
+    region diff (
+        name: Comparação lado a lado
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_path varchar2(1000);
+                    l_no   number := :P61_FILE;
+                begin
+                    ocd_ui.assert_in_project(:P61_HEAD);
+                    ocd_ui.assert_in_project(:P61_BASE);
+                    for r in (select rownum as file_no, f.* from table(ocd_diff.files(to_number(:P61_BASE), to_number(:P61_HEAD))) f) loop
+                        if r.file_no = l_no or (l_no is null and l_path is null and r.change_type in ('MODIFIED', 'ADDED', 'REMOVED')) then
+                            l_path := r.cmp_path;
+                        end if;
+                    end loop;
+                    if l_path is null then
+                        htp.p('<div class="ocd-note ocd-note--info">Selecione um arquivo na lista acima.</div>');
+                    else
+                        htp.p('<p><strong>' || apex_escape.html(l_path) || '</strong></p><div class="ocd-scroll">');
+                        apex_util.prn(p_clob => ocd_diff.html(:P61_BASE, :P61_HEAD, l_path), p_escape => false);
+                        htp.p('</div>');
+                    end if;
+                end;
+                ```
+        }
+        layout {
+            sequence: 120
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P61_HEAD
+        }
+        advanced {
+            htmlDomId: ocd-diff-region
+        }
+    )
+
+    region discussion (
+        name: Comentários e decisão
+        type: staticContent
+        layout {
+            sequence: 130
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region comments (
+        name: Lista de comentários
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_n number := 0;
+                begin
+                    ocd_ui.guard_review(:P61_REVIEW_ID);
+                    for c in (select c.body, c.cmp_path, c.line_no, c.created_at, u.full_name
+                                from ocd_review_comments c join ocd_users u on u.user_id = c.author_id
+                               where c.review_id = :P61_REVIEW_ID
+                               order by c.created_at, c.comment_id) loop
+                        l_n := l_n + 1;
+                        htp.p('<article class="ocd-comment"><header><strong>' || apex_escape.html(c.full_name) || '</strong> · '
+                              || to_char(c.created_at, 'DD/MM/YYYY HH24:MI')
+                              || case when c.cmp_path is not null then ' · ' || apex_escape.html(c.cmp_path) end
+                              || case when c.line_no is not null then ' · linha ' || c.line_no end
+                              || '</header><p>' || apex_escape.html(c.body) || '</p></article>');
+                    end loop;
+                    if l_n = 0 then
+                        htp.p('<p>Nenhum comentário ainda.</p>');
+                    end if;
+                end;
+                ```
+        }
+        layout {
+            sequence: 140
+            parentRegion: @discussion
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P61_COMMENT (
+        type: textarea
+        label {
+            label: Novo comentário
+        }
+        layout {
+            sequence: 150
+            region: @discussion
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 3
+        }
+        validation {
+            maxLength: 4000
+        }
+    )
+
+    pageItem P61_ABOUT (
+        type: selectList
+        label {
+            label: Sobre o arquivo
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select cmp_path d, cmp_path r from table(ocd_diff.files(to_number(:P61_BASE), to_number(:P61_HEAD)))
+                 where change_type <> 'UNCHANGED' order by 1
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: (a revisão toda)
+        }
+        layout {
+            sequence: 160
+            region: @discussion
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P61_LINE (
+        type: numberField
+        label {
+            label: Linha (opcional)
+        }
+        layout {
+            sequence: 170
+            region: @discussion
+            slot: regionBody
+            startNewRow: false
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region discussion-buttons (
+        name: Botões
+        type: staticContent
+        layout {
+            sequence: 180
+            parentRegion: @discussion
+            slot: subRegions
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: [
+                #DEFAULT#
+                t-ButtonRegion--noPadding
+                t-ButtonRegion--noUI
+            ]
+        }
+    )
+
+    button comment (
+        buttonName: COMMENT
+        label: Comentar
+        layout {
+            sequence: 190
+            region: @discussion-buttons
+            slot: change
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-comment
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    pageItem P61_NOTE (
+        type: textarea
+        label {
+            label: Observação da decisão
+        }
+        layout {
+            sequence: 200
+            region: @discussion
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 2
+        }
+        validation {
+            maxLength: 4000
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_reviews where review_id = :P61_REVIEW_ID and status in ('OPEN','CHANGES_REQUESTED') and author_id <> ocd_sec.current_user_id
+                ```
+        }
+    )
+
+    button approve (
+        buttonName: APPROVE
+        label: Aprovar
+        layout {
+            sequence: 210
+            region: @discussion-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-check
+        }
+        behavior {
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: Aprovar esta mudança? A versão fica liberada para produção.
+            style: warning
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_reviews where review_id = :P61_REVIEW_ID and status in ('OPEN','CHANGES_REQUESTED') and author_id <> ocd_sec.current_user_id
+                ```
+        }
+    )
+
+    button changes (
+        buttonName: CHANGES
+        label: Solicitar ajustes
+        layout {
+            sequence: 220
+            region: @discussion-buttons
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-undo
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_reviews where review_id = :P61_REVIEW_ID and status in ('OPEN','CHANGES_REQUESTED') and author_id <> ocd_sec.current_user_id
+                ```
+        }
+    )
+
+    button close (
+        buttonName: CLOSE
+        label: Encerrar revisão
+        layout {
+            sequence: 230
+            region: @discussion-buttons
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: Encerrar esta revisão sem decisão?
+            style: warning
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_reviews where review_id = :P61_REVIEW_ID and status <> 'CLOSED' and (author_id = ocd_sec.current_user_id or ocd_sec.has_role_yn(project_id, 'PROJECT_ADMIN') = 'Y')
+                ```
+        }
+    )
+
+    validation comment (
+        name: Comment required
+        execution {
+            sequence: 240
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return trim(:P61_COMMENT) is not null;
+                ```
+        }
+        error {
+            errorMessage: Escreva o comentário.
+            associatedItem: @P61_COMMENT
+        }
+        serverSideCondition {
+            whenButtonPressed: @comment
+        }
+    )
+
+    validation note (
+        name: Note required
+        execution {
+            sequence: 250
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return trim(:P61_NOTE) is not null;
+                ```
+        }
+        error {
+            errorMessage: Explique o que precisa ser ajustado.
+            associatedItem: @P61_NOTE
+        }
+        serverSideCondition {
+            whenButtonPressed: @changes
+        }
+    )
+
+    process comment (
+        name: Add comment
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_review(:P61_REVIEW_ID);
+                ocd_review.add_comment(:P61_REVIEW_ID, :P61_COMMENT, :P61_ABOUT, :P61_LINE);
+                :P61_COMMENT := null;
+                :P61_LINE := null;
+                ```
+        }
+        execution {
+            sequence: 260
+        }
+        successMessage {
+            successMessage: Comentário registrado.
+        }
+        serverSideCondition {
+            whenButtonPressed: @comment
+        }
+    )
+
+    process approve (
+        name: approve
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_review(:P61_REVIEW_ID);
+                ocd_review.decide(:P61_REVIEW_ID, 'APPROVED', :P61_NOTE);
+                :P61_NOTE := null;
+                ```
+        }
+        execution {
+            sequence: 270
+        }
+        successMessage {
+            successMessage: Mudança aprovada.
+        }
+        serverSideCondition {
+            whenButtonPressed: @approve
+        }
+    )
+
+    process changes (
+        name: changes
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_review(:P61_REVIEW_ID);
+                ocd_review.decide(:P61_REVIEW_ID, 'CHANGES_REQUESTED', :P61_NOTE);
+                :P61_NOTE := null;
+                ```
+        }
+        execution {
+            sequence: 280
+        }
+        successMessage {
+            successMessage: Ajustes solicitados ao autor.
+        }
+        serverSideCondition {
+            whenButtonPressed: @changes
+        }
+    )
+
+    process close (
+        name: Close review
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_review(:P61_REVIEW_ID);
+                ocd_review.close_review(:P61_REVIEW_ID);
+                ```
+        }
+        execution {
+            sequence: 290
+        }
+        successMessage {
+            successMessage: Revisão encerrada.
+        }
+        serverSideCondition {
+            whenButtonPressed: @close
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 300
+        }
+        behavior {
+            target: {
+                page: 61
+                items: {
+                    P61_REVIEW_ID: &P61_REVIEW_ID.
+                }
+            }
+        }
+    )
+)

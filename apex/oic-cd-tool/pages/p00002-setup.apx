@@ -1,0 +1,261 @@
+page 2 (
+    name: Configuração inicial
+    alias: SETUP
+    title: OIC CD Tool - Configuração inicial
+    appearance {
+        pageTemplate: @/login
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authentication: public
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        warnOnUnsavedChanges: false
+        cursorFocus: firstItemOnPage
+    }
+
+    region setup (
+        name: Primeiro acesso
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/login
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P2_FULL_NAME (
+        type: textField
+        label {
+            label: Seu nome
+        }
+        layout {
+            sequence: 20
+            region: @setup
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+    )
+
+    pageItem P2_EMAIL (
+        type: textField
+        label {
+            label: E-mail
+        }
+        layout {
+            sequence: 30
+            region: @setup
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 320
+        }
+    )
+
+    pageItem P2_USERNAME (
+        type: textField
+        label {
+            label: Usuário
+        }
+        layout {
+            sequence: 40
+            region: @setup
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+    )
+
+    pageItem P2_PASSWORD (
+        type: password
+        label {
+            label: Senha
+        }
+        layout {
+            sequence: 50
+            region: @setup
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+        sessionState {
+            storage: request
+        }
+        help {
+            helpText: Pelo menos 10 caracteres, com letras e números.
+        }
+    )
+
+    pageItem P2_PASSWORD2 (
+        type: password
+        label {
+            label: Repita a senha
+        }
+        layout {
+            sequence: 60
+            region: @setup
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+        sessionState {
+            storage: request
+        }
+    )
+
+    pageItem P2_ORG_CODE (
+        type: textField
+        label {
+            label: Código da organização
+        }
+        layout {
+            sequence: 70
+            region: @setup
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+            valuePlaceholder: Ex.: ACME
+        }
+        validation {
+            valueRequired: true
+            maxLength: 30
+        }
+    )
+
+    pageItem P2_ORG_NAME (
+        type: textField
+        label {
+            label: Nome da organização
+        }
+        layout {
+            sequence: 80
+            region: @setup
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 200
+        }
+    )
+
+    button create (
+        buttonName: CREATE
+        label: Criar administrador e entrar
+        layout {
+            sequence: 90
+            region: @setup
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    process only-once (
+        name: Setup only once
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                if not ocd_sec.needs_setup then
+                    apex_util.redirect_url(apex_page.get_url(p_page => 9999));
+                end if;
+                ```
+        }
+        execution {
+            sequence: 100
+            point: beforeHeader
+        }
+    )
+
+    validation same-password (
+        name: Passwords match
+        execution {
+            sequence: 110
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return :P2_PASSWORD = :P2_PASSWORD2;
+                ```
+        }
+        error {
+            errorMessage: As senhas não conferem.
+            associatedItem: @P2_PASSWORD2
+        }
+        serverSideCondition {
+            whenButtonPressed: @create
+        }
+    )
+
+    process create (
+        name: Create administrator
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_sec.first_setup(:P2_USERNAME, :P2_EMAIL, :P2_FULL_NAME, :P2_PASSWORD, :P2_ORG_CODE, :P2_ORG_NAME);
+                -- Default OAuth redirect URI, derived from the address used to reach the application.
+                merge into ocd_settings s
+                using (select 'OAUTH_REDIRECT_URI' as name from dual) d on (s.name = d.name)
+                when not matched then
+                    insert (name, value) values (d.name, ocd_ui.default_redirect_uri);
+                commit;
+                apex_authentication.login(p_username => :P2_USERNAME, p_password => :P2_PASSWORD);
+                ```
+        }
+        execution {
+            sequence: 120
+        }
+        serverSideCondition {
+            whenButtonPressed: @create
+        }
+    )
+)

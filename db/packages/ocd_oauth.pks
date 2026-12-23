@@ -8,5 +8,7 @@ create or replace package ocd_oauth as
   -- Valid access token of the current user, refreshing when needed. Raises e_oauth_required.
   function access_token(p_env_id number) return clob;
   procedure forget_token(p_env_id number);
+  -- Marks the current user's access token as expired so the next call refreshes it (used after a 401).
+  procedure expire_access_token(p_env_id number);
 end ocd_oauth;
 /

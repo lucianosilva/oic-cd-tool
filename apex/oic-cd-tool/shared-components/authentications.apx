@@ -1,0 +1,19 @@
+authentication ocd-accounts (
+    name: OIC CD Tool accounts
+    type: custom
+    source {
+        plsqlCode:
+            ```plsql
+            function ocd_login (p_username in varchar2, p_password in varchar2) return boolean is
+            begin
+                return ocd_sec.authenticate(p_username, p_password);
+            end;
+            ```
+    }
+    settings {
+        authFunctionName: ocd_login
+    }
+    loginProcessing {
+        postAuthenticationProcedureName: ocd_ui.post_authentication
+    }
+)

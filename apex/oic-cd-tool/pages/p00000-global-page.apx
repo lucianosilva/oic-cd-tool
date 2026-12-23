@@ -1,0 +1,221 @@
+page 0 (
+    name: Global Page
+
+    region context (
+        name: Contexto de trabalho
+        type: staticContent
+        layout {
+            sequence: 0
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+            cssClasses: ocd-context
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: instr(',1,20,21,23,40,41,50,51,60,61,70,71,80,81,90,', ',' || :APP_PAGE_ID || ',') > 0 and ocd_ui.is_active_user
+        }
+    )
+
+    pageItem P0_PROJECT (
+        type: selectList
+        label {
+            label: Projeto
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select org_name || ' · ' || name as d, project_id as r
+                  from ocd_v_user_projects
+                 order by org_name, name
+                ```
+            displayExtraValues: false
+            displayNullValue: false
+        }
+        layout {
+            sequence: 20
+            region: @context
+            slot: regionBody
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        source {
+            type: expression
+            language: plsql
+            plsqlExpression: v('OCD_PROJECT_ID')
+            used: always
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: instr(',1,20,21,23,40,41,50,51,60,61,70,71,80,81,90,', ',' || :APP_PAGE_ID || ',') > 0 and ocd_ui.is_active_user
+        }
+    )
+
+    pageItem P0_ENV (
+        type: selectList
+        label {
+            label: Ambiente
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.code || ' · ' || e.name as d, e.env_id as r
+                  from ocd_project_environments pe
+                  join ocd_environments e on e.env_id = pe.env_id
+                 where pe.project_id = v('OCD_PROJECT_ID')
+                   and e.is_active = 'Y'
+                 order by decode(e.stage, 'DEV', 1, 'TEST', 2, 3), e.code
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: (sem ambiente)
+        }
+        layout {
+            sequence: 30
+            region: @context
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        source {
+            type: expression
+            language: plsql
+            plsqlExpression: v('OCD_ENV_ID')
+            used: always
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: instr(',1,20,21,23,40,41,50,51,60,61,70,71,80,81,90,', ',' || :APP_PAGE_ID || ',') > 0 and ocd_ui.is_active_user
+        }
+    )
+
+    region context-banner (
+        name: Situação do ambiente
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.render_context_banner;
+                ```
+        }
+        layout {
+            sequence: 2
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: expression
+            plsqlExpression: instr(',20,40,41,50,70,80,', ',' || :APP_PAGE_ID || ',') > 0
+        }
+    )
+
+    dynamicAction set-project (
+        name: set-project
+        execution {
+            sequence: 12
+        }
+        when {
+            event: change
+            selectionType: items
+            items: P0_PROJECT
+        }
+
+        action save-context (
+            action: executeServerSideCode
+            settings {
+                plsqlCode:
+                    ```plsql
+                    ocd_ui.set_context(:P0_PROJECT);
+                    ```
+                itemsToSubmit: P0_PROJECT
+                showProcessing: true
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action reload (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    var page = Number($v('pFlowStepId')), list = { 41: 'artifacts', 61: 'reviews', 81: 'lookups' }[page];
+                    var path = window.location.pathname;
+                    if (list) { path = path.substring(0, path.lastIndexOf('/') + 1) + list; }
+                    apex.navigation.redirect(path + '?session=' + $v('pInstance'));
+                    ```
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+    )
+
+    dynamicAction set-env (
+        name: set-env
+        execution {
+            sequence: 22
+        }
+        when {
+            event: change
+            selectionType: items
+            items: P0_ENV
+        }
+
+        action save-context (
+            action: executeServerSideCode
+            settings {
+                plsqlCode:
+                    ```plsql
+                    ocd_ui.set_context(:P0_PROJECT, :P0_ENV);
+                    ```
+                itemsToSubmit: P0_PROJECT,P0_ENV
+                showProcessing: true
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+
+        action reload (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    var page = Number($v('pFlowStepId')), list = { 41: 'artifacts', 61: 'reviews', 81: 'lookups' }[page];
+                    var path = window.location.pathname;
+                    if (list) { path = path.substring(0, path.lastIndexOf('/') + 1) + list; }
+                    apex.navigation.redirect(path + '?session=' + $v('pInstance'));
+                    ```
+            }
+            execution {
+                sequence: 20
+                fireOnInit: false
+            }
+        )
+    )
+)

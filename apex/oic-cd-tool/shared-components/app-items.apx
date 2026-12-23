@@ -1,0 +1,11 @@
+appItem OCD_PROJECT_ID (
+    security {
+        sessionStateProtection: restricted
+    }
+)
+
+appItem OCD_ENV_ID (
+    security {
+        sessionStateProtection: restricted
+    }
+)

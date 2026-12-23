@@ -1,0 +1,447 @@
+page 24 (
+    name: Membro do projeto
+    alias: MEMBER
+    title: Membro do projeto
+    appearance {
+        pageMode: modalDialog
+        dialogTemplate: @/modal-dialog
+        templateOptions: #DEFAULT#
+    }
+    dialog {
+        chained: false
+    }
+    security {
+        authorizationScheme: @ctx-project-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region form (
+        name: Membro
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: contentBody
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P24_USER_ID (
+        type: hidden
+        layout {
+            sequence: 20
+            region: @form
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    region hint (
+        name: Como funciona
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                htp.p('<div class="ocd-note ocd-note--info">Se o usuário já existir, ele só é incluído no projeto (a senha e os dados não mudam). '
+                      || 'Se não existir, é criado com a senha temporária e precisará trocá-la no primeiro acesso.</div>');
+                ```
+        }
+        layout {
+            sequence: 30
+            parentRegion: @form
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+        serverSideCondition {
+            type: itemIsNull
+            item: P24_USER_ID
+        }
+    )
+
+    pageItem P24_USERNAME (
+        type: textField
+        label {
+            label: Usuário
+        }
+        layout {
+            sequence: 40
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 128
+        }
+        serverSideCondition {
+            type: itemIsNull
+            item: P24_USER_ID
+        }
+    )
+
+    pageItem P24_FULL_NAME (
+        type: textField
+        label {
+            label: Nome completo
+        }
+        layout {
+            sequence: 50
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 200
+        }
+        serverSideCondition {
+            type: itemIsNull
+            item: P24_USER_ID
+        }
+    )
+
+    pageItem P24_EMAIL (
+        type: textField
+        label {
+            label: E-mail
+        }
+        layout {
+            sequence: 60
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 320
+        }
+        serverSideCondition {
+            type: itemIsNull
+            item: P24_USER_ID
+        }
+    )
+
+    pageItem P24_PASSWORD (
+        type: password
+        label {
+            label: Senha temporária
+        }
+        layout {
+            sequence: 70
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 200
+        }
+        serverSideCondition {
+            type: itemIsNull
+            item: P24_USER_ID
+        }
+        sessionState {
+            storage: request
+        }
+        help {
+            helpText: Pelo menos 10 caracteres, com letras e números.
+        }
+    )
+
+    pageItem P24_NAME (
+        type: displayOnly
+        label {
+            label: Usuário
+        }
+        layout {
+            sequence: 80
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        source {
+            type: sqlQuerySingleValue
+            used: always
+            sqlQuery:
+                ```sql
+                select u.full_name || ' (' || u.username || ')' from ocd_users u
+                 where u.user_id = :P24_USER_ID
+                   and exists (select 1 from ocd_project_members m
+                                where m.user_id = u.user_id and m.project_id = ocd_ui.ctx_project)
+                ```
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P24_USER_ID
+        }
+    )
+
+    pageItem P24_ROLES (
+        type: checkboxGroup
+        label {
+            label: Papéis
+        }
+        lov {
+            type: staticValues
+            staticValues: STATIC2:Administrador do projeto;PROJECT_ADMIN,Desenvolvedor;DEVELOPER,Revisor;REVIEWER,Gestor de release;RELEASE_MANAGER,Leitor;VIEWER
+            displayExtraValues: false
+        }
+        layout {
+            sequence: 90
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+        }
+    )
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 100
+            slot: dialogFooter
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button remove (
+        buttonName: REMOVE
+        label: Remover do projeto
+        layout {
+            sequence: 110
+            region: @actions
+            slot: delete
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            executeValidations: false
+            requiresConfirmation: true
+            warnOnUnsavedChanges: doNotCheck
+        }
+        confirmation {
+            message: Remover esta pessoa do projeto?
+            style: warning
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P24_USER_ID
+        }
+    )
+
+    button cancel (
+        buttonName: CANCEL
+        label: Cancelar
+        layout {
+            sequence: 120
+            region: @actions
+            slot: previous
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: false
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            action: definedByDynamicAction
+            executeValidations: false
+        }
+    )
+
+    dynamicAction cancel-dialog (
+        name: Cancel dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @cancel
+        }
+
+        action native-dialog-cancel (
+            action: cancelDialog
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
+    button add (
+        buttonName: ADD
+        label: Adicionar
+        layout {
+            sequence: 130
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNull
+            item: P24_USER_ID
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Salvar papéis
+        layout {
+            sequence: 140
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P24_USER_ID
+        }
+    )
+
+    process load (
+        name: Load roles
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                select listagg(role_code, ':') within group (order by role_code)
+                  into :P24_ROLES
+                  from ocd_project_members
+                 where project_id = ocd_ui.ctx_project and user_id = :P24_USER_ID;
+                ```
+        }
+        execution {
+            sequence: 150
+            point: beforeHeader
+        }
+        serverSideCondition {
+            type: itemIsNotNull
+            item: P24_USER_ID
+        }
+    )
+
+    process add (
+        name: Add member
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                declare
+                    l_id number;
+                begin
+                    l_id := ocd_admin.add_member(ocd_ui.ctx_project, :P24_USERNAME, :P24_EMAIL, :P24_FULL_NAME, :P24_PASSWORD, :P24_ROLES);
+                end;
+                ```
+        }
+        execution {
+            sequence: 160
+        }
+        successMessage {
+            successMessage: Membro adicionado.
+        }
+        serverSideCondition {
+            whenButtonPressed: @add
+        }
+    )
+
+    process save (
+        name: Save roles
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_admin.set_member_roles(ocd_ui.ctx_project, :P24_USER_ID, :P24_ROLES);
+                ```
+        }
+        execution {
+            sequence: 170
+        }
+        successMessage {
+            successMessage: Papéis atualizados.
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    process remove (
+        name: Remove member
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_admin.remove_member(ocd_ui.ctx_project, :P24_USER_ID);
+                ```
+        }
+        execution {
+            sequence: 180
+        }
+        successMessage {
+            successMessage: Membro removido.
+        }
+        serverSideCondition {
+            whenButtonPressed: @remove
+        }
+    )
+
+    process close-dialog (
+        name: Close dialog
+        type: closeDialog
+        execution {
+            sequence: 990
+        }
+        serverSideCondition {
+            type: requestIsContainedInValue
+            value: ADD,SAVE,REMOVE
+        }
+    )
+)

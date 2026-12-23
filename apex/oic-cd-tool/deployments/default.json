@@ -1,0 +1,11 @@
+{
+  "workspace": {
+    "name": "OCD"
+  },
+  "app": {
+    "id": 100,
+    "databaseSession": {
+      "parsingSchema": "OCD"
+    }
+  }
+}

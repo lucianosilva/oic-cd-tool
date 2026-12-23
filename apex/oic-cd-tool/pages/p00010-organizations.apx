@@ -1,0 +1,327 @@
+page 10 (
+    name: Organizações e projetos
+    alias: ORGANIZATIONS
+    title: Organizações e projetos
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @platform-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region actions (
+        name: Ações
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    button new-org (
+        buttonName: NEW_ORG
+        label: Nova organização
+        layout {
+            sequence: 20
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-plus
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 11
+                clearCache: [
+                    11
+                ]
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    button new-project (
+        buttonName: NEW_PROJECT
+        label: Novo projeto
+        layout {
+            sequence: 30
+            region: @actions
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-plus
+        }
+        behavior {
+            action: redirectThisApp
+            target: {
+                page: 12
+                clearCache: [
+                    12
+                ]
+            }
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    region orgs (
+        name: Organizações
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select code, name,
+                       (select count(*) from ocd_projects p where p.org_id = o.org_id) as projects,
+                       (select count(*) from ocd_environments e where e.org_id = o.org_id) as environments,
+                       created_at
+                  from ocd_organizations o
+                 order by name
+                ```
+        }
+        layout {
+            sequence: 40
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nada por aqui ainda.
+        }
+
+        column CODE (
+            heading {
+                heading: Código
+                alignment: start
+            }
+            layout {
+                sequence: 10
+            }
+        )
+
+        column NAME (
+            heading {
+                heading: Nome
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column PROJECTS (
+            heading {
+                heading: Projetos
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column ENVIRONMENTS (
+            heading {
+                heading: Ambientes
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column CREATED_AT (
+            heading {
+                heading: Criada em
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+    )
+
+    region projects (
+        name: Projetos
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select p.project_id, o.name as org_name, p.code, p.name,
+                       nvl(p.oic_project_code, 'Integrações soltas' ||
+                           case when p.name_filter is not null then ' (' || p.name_filter || '*)' end) as scope,
+                       case p.require_review when 'Y' then 'Exigida' else 'Opcional' end as review
+                  from ocd_projects p
+                  join ocd_organizations o on o.org_id = p.org_id
+                 order by o.name, p.name
+                ```
+        }
+        layout {
+            sequence: 50
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Crie o primeiro projeto com o botão "Novo projeto".
+        }
+
+        column PROJECT_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column NAME (
+            type: link
+            heading {
+                heading: Projeto
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+            link {
+                target: {
+                    page: 12
+                    items: {
+                        P12_PROJECT_ID: #PROJECT_ID#
+                    }
+                    clearCache: [
+                        12
+                    ]
+                }
+                linkText: #NAME#
+            }
+        )
+
+        column ORG_NAME (
+            heading {
+                heading: Organização
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column CODE (
+            heading {
+                heading: Código
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column SCOPE (
+            heading {
+                heading: Escopo no OIC
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column REVIEW (
+            heading {
+                heading: Code review em produção
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+    )
+
+    dynamicAction reload-after-dialog (
+        name: Reload after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: jsExpression
+            javaScriptExpression: window
+        }
+
+        action native-javascript (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    apex.navigation.redirect(window.location.href);
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+)

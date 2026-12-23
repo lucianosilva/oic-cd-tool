@@ -1,0 +1,433 @@
+page 80 (
+    name: Promover lookups
+    alias: LOOKUPS
+    title: Promover lookups
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @ctx-writer
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region form (
+        name: Comparar uma lookup entre dois ambientes
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region why (
+        name: Como funciona
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                htp.p('<div class="ocd-note ocd-note--info">Compare, escolha linha a linha o que levar e, se precisar, ajuste o valor para o destino. '
+                      || '<strong>O que você não marcar continua como está no destino</strong>, inclusive as linhas que só existem lá.</div>');
+                ```
+        }
+        layout {
+            sequence: 20
+            parentRegion: @form
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P80_SOURCE (
+        type: selectList
+        label {
+            label: Origem
+        }
+        settings {
+            pageActionOnSelection: submitPage
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.code || ' · ' || e.name d, e.env_id r
+                  from ocd_project_environments pe join ocd_environments e on e.env_id = pe.env_id
+                 where pe.project_id = ocd_ui.ctx_project and e.is_active = 'Y'
+                 order by decode(e.stage, 'DEV', 1, 'TEST', 2, 3), e.code
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha -
+        }
+        layout {
+            sequence: 30
+            region: @form
+            slot: regionBody
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+    )
+
+    pageItem P80_TARGET (
+        type: selectList
+        label {
+            label: Destino
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select e.code || ' · ' || e.name d, e.env_id r
+                  from ocd_project_environments pe join ocd_environments e on e.env_id = pe.env_id
+                 where pe.project_id = ocd_ui.ctx_project and e.is_active = 'Y'
+                 order by decode(e.stage, 'DEV', 1, 'TEST', 2, 3), e.code
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha -
+        }
+        layout {
+            sequence: 40
+            region: @form
+            slot: regionBody
+            startNewRow: false
+            columnSpan: 6
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        security {
+            sessionStateProtection: unrestricted
+        }
+    )
+
+    pageItem P80_LOOKUP (
+        type: selectList
+        label {
+            label: Lookup
+        }
+        lov {
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select identifier d, identifier r from ocd_v_project_artifacts
+                 where project_id = ocd_ui.ctx_project and env_id = :P80_SOURCE and artifact_type = 'LOOKUP' and is_removed = 'N'
+                 order by 1
+                ```
+            displayExtraValues: false
+            displayNullValue: true
+            nullDisplayValue: - escolha a origem e atualize os metadados -
+        }
+        layout {
+            sequence: 50
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P80_KEY (
+        type: textField
+        label {
+            label: Coluna chave (opcional)
+        }
+        layout {
+            sequence: 60
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            maxLength: 400
+        }
+        help {
+            helpText: Coluna que identifica a linha. Em branco, usa a primeira coluna.
+        }
+    )
+
+    pageItem P80_RESULT (
+        type: hidden
+        layout {
+            sequence: 70
+            region: @form
+            slot: regionBody
+        }
+        security {
+            sessionStateProtection: checksumRequiredSessionLevel
+        }
+    )
+
+    region form-buttons (
+        name: Botões
+        type: staticContent
+        layout {
+            sequence: 80
+            parentRegion: @form
+            slot: subRegions
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: [
+                #DEFAULT#
+                t-ButtonRegion--noPadding
+                t-ButtonRegion--noUI
+            ]
+        }
+    )
+
+    button compare (
+        buttonName: COMPARE
+        label: Comparar
+        layout {
+            sequence: 90
+            region: @form-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-exchange
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    validation chosen (
+        name: Source, target and lookup chosen
+        execution {
+            sequence: 100
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return :P80_SOURCE is not null and :P80_TARGET is not null and :P80_LOOKUP is not null;
+                ```
+        }
+        error {
+            errorMessage: Escolha origem, destino e lookup.
+        }
+        serverSideCondition {
+            whenButtonPressed: @compare
+        }
+    )
+
+    process compare (
+        name: Compare lookups
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.assert_env(:P80_SOURCE);
+                ocd_ui.assert_env(:P80_TARGET);
+                :P80_RESULT := ocd_lookup.compare(ocd_ui.ctx_project, :P80_LOOKUP, :P80_SOURCE, :P80_TARGET, :P80_KEY);
+                ```
+        }
+        execution {
+            sequence: 110
+        }
+        serverSideCondition {
+            whenButtonPressed: @compare
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 120
+        }
+        behavior {
+            target: {
+                page: 81
+                items: {
+                    P81_MIGRATION_ID: &P80_RESULT.
+                }
+            }
+        }
+        serverSideCondition {
+            whenButtonPressed: @compare
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 130
+        }
+        behavior {
+            target: {
+                page: 80
+            }
+        }
+    )
+
+    region recent (
+        name: Comparações recentes
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select m.migration_id, m.lookup_name, s.code as source_code, t.code as target_code,
+                       decode(m.status, 'DRAFT', ocd_ui.badge('Rascunho', 'info'), 'APPLIED', ocd_ui.badge('Aplicada', 'ok'),
+                              ocd_ui.badge('Falhou', 'danger')) as status, u.full_name, m.created_at, 'Abrir' as open
+                  from ocd_lookup_migrations m
+                  join ocd_environments s on s.env_id = m.source_env_id
+                  join ocd_environments t on t.env_id = m.target_env_id
+                  join ocd_users u on u.user_id = m.created_by
+                 where m.project_id = ocd_ui.ctx_project
+                 order by m.created_at desc
+                 fetch first 15 rows only
+                ```
+        }
+        layout {
+            sequence: 140
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhuma comparação ainda.
+        }
+
+        column MIGRATION_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column LOOKUP_NAME (
+            heading {
+                heading: Lookup
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column SOURCE_CODE (
+            heading {
+                heading: Origem
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column TARGET_CODE (
+            heading {
+                heading: Destino
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column STATUS (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column FULL_NAME (
+            heading {
+                heading: Por
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+
+        column CREATED_AT (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+
+        column OPEN (
+            type: link
+            heading {
+                heading: Ações
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+            link {
+                target: {
+                    page: 81
+                    items: {
+                        P81_MIGRATION_ID: #MIGRATION_ID#
+                    }
+                    clearCache: [
+                        81
+                    ]
+                }
+                linkText: #OPEN#
+            }
+        )
+    )
+)

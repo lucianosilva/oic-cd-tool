@@ -5,7 +5,7 @@ Follows the public REST API docs; it is NOT a substitute for testing on a real i
 Two environments are served by path prefix: http://host:port/dev and /prod.
 State is in memory; POST /<env>/__reset restores it. GET /<env>/__log lists received calls.
 """
-import copy, io, json, re, sys, time, uuid, zipfile
+import base64, copy, hashlib, io, json, re, sys, time, uuid, zipfile
 from email.parser import BytesParser
 from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -147,6 +147,13 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": "invalid_grant"})
             if f.get("grant_type") == "refresh_token" and not f.get("refresh_token", "").startswith("rt-"):
                 return self.reply(400, {"error": "invalid_grant"})
+            # codes issued by /authorize are single use and bound to the PKCE challenge and redirect URI
+            sent = CODES.pop(f.get("code"), None) if f.get("grant_type") == "authorization_code" else None
+            if sent and sent.get("code_challenge"):
+                digest = hashlib.sha256(f.get("code_verifier", "").encode()).digest()
+                if (base64.urlsafe_b64encode(digest).decode().rstrip("=") != sent["code_challenge"]
+                        or f.get("redirect_uri") != sent.get("redirect_uri")):
+                    return self.reply(400, {"error": "invalid_grant"})
             at = "at-" + uuid.uuid4().hex
             TOKENS[at] = env
             return self.reply(200, {"access_token": at, "token_type": "Bearer", "expires_in": 3600,

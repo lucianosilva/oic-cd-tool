@@ -1,0 +1,335 @@
+page 13 (
+    name: Configurações e usuários
+    alias: SETTINGS
+    title: Configurações e usuários
+    appearance {
+        pageTemplate: @/standard
+        templateOptions: #DEFAULT#
+    }
+    security {
+        authorizationScheme: @platform-admin
+        pageAccessProtection: argumentsMustHaveChecksum
+        formAutoComplete: false
+    }
+    navigation {
+        cursorFocus: doNotFocusCursor
+    }
+
+    region oauth (
+        name: Autorização OAuth
+        type: staticContent
+        layout {
+            sequence: 10
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    region oauth-help (
+        name: Como usar
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                htp.p('<div class="ocd-note ocd-note--info">Cadastre exatamente esta URL como <strong>Redirect URL</strong> na aplicação confidencial '
+                      || 'do identity domain (grants Authorization Code e Refresh Token). Endereço desta instalação: <code>'
+                      || apex_escape.html(ocd_ui.default_redirect_uri) || '</code></div>');
+                ```
+        }
+        layout {
+            sequence: 20
+            parentRegion: @oauth
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P13_REDIRECT_URI (
+        type: textField
+        label {
+            label: URL de redirecionamento
+        }
+        layout {
+            sequence: 30
+            region: @oauth
+            slot: regionBody
+        }
+        appearance {
+            template: @/required-floating
+            templateOptions: #DEFAULT#
+        }
+        validation {
+            valueRequired: true
+            maxLength: 1000
+        }
+        source {
+            type: sqlQuerySingleValue
+            sqlQuery:
+                ```sql
+                select value from ocd_settings where name = 'OAUTH_REDIRECT_URI'
+                ```
+            used: always
+        }
+    )
+
+    region oauth-buttons (
+        name: Botões
+        type: staticContent
+        layout {
+            sequence: 40
+            parentRegion: @oauth
+            slot: subRegions
+        }
+        appearance {
+            template: @/buttons-container
+            templateOptions: [
+                #DEFAULT#
+                t-ButtonRegion--noPadding
+                t-ButtonRegion--noUI
+            ]
+        }
+    )
+
+    button save (
+        buttonName: SAVE
+        label: Salvar URL
+        layout {
+            sequence: 50
+            region: @oauth-buttons
+            slot: next
+        }
+        appearance {
+            buttonTemplate: @/text
+            hot: true
+            templateOptions: #DEFAULT#
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+    )
+
+    validation https (
+        name: HTTPS URL
+        execution {
+            sequence: 60
+        }
+        validation {
+            type: functionBodyReturningBoolean
+            plsqlFunctionBody:
+                ```plsql
+                return regexp_like(:P13_REDIRECT_URI, '^(https://|http://localhost[:/])[^ ?#]+$');
+                ```
+        }
+        error {
+            errorMessage: Use uma URL https (http só para localhost), sem parâmetros.
+            associatedItem: @P13_REDIRECT_URI
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    process save (
+        name: Save redirect URI
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_sec.assert_platform_admin;
+                merge into ocd_settings s
+                using (select 'OAUTH_REDIRECT_URI' as name, trim(:P13_REDIRECT_URI) as value from dual) d
+                   on (s.name = d.name)
+                 when matched then update set s.value = d.value
+                 when not matched then insert (name, value) values (d.name, d.value);
+                ocd_sec.audit('SETTING', p_detail => 'OAUTH_REDIRECT_URI=' || :P13_REDIRECT_URI);
+                ```
+        }
+        execution {
+            sequence: 70
+        }
+        successMessage {
+            successMessage: URL salva.
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    branch (
+        execution {
+            sequence: 80
+        }
+        behavior {
+            target: {
+                page: 13
+            }
+        }
+        serverSideCondition {
+            whenButtonPressed: @save
+        }
+    )
+
+    region users (
+        name: Usuários
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select u.user_id, u.full_name, u.username, u.email,
+                       case u.is_platform_admin when 'Y' then ocd_ui.badge('Administrador da plataforma', 'info') end as admin,
+                       case u.is_active when 'Y' then ocd_ui.badge('Ativo', 'ok') else ocd_ui.badge('Inativo', 'muted') end as active,
+                       'Gerenciar' as manage
+                  from ocd_users u
+                 order by u.full_name
+                ```
+        }
+        layout {
+            sequence: 90
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nada por aqui ainda.
+        }
+
+        column USER_ID (
+            type: hidden
+            layout {
+                sequence: 10
+            }
+        )
+
+        column FULL_NAME (
+            heading {
+                heading: Nome
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column USERNAME (
+            heading {
+                heading: Usuário
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column EMAIL (
+            heading {
+                heading: E-mail
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column ADMIN (
+            heading {
+                heading: Perfil
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column ACTIVE (
+            heading {
+                heading: Situação
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+            security {
+                escapeSpecialChars: false
+            }
+        )
+
+        column MANAGE (
+            type: link
+            heading {
+                heading: Ações
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+            link {
+                target: {
+                    page: 14
+                    items: {
+                        P14_USER_ID: #USER_ID#
+                    }
+                    clearCache: [
+                        14
+                    ]
+                }
+                linkText: #MANAGE#
+            }
+        )
+    )
+
+    dynamicAction reload-after-dialog (
+        name: Reload after dialog
+        execution {
+            sequence: 10
+        }
+        when {
+            event: apexafterclosedialog
+            selectionType: jsExpression
+            javaScriptExpression: window
+        }
+
+        action native-javascript (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    apex.navigation.redirect(window.location.href);
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+)
