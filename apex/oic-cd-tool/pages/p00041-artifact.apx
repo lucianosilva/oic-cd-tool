@@ -326,9 +326,12 @@ page 41 (
                     select * into l_a from ocd_artifacts where artifact_id = :P41_ARTIFACT_ID and env_id = ocd_ui.ctx_env;
                     l_id := ocd_deploy.set_activation(ocd_ui.ctx_project, l_a.env_id, l_a.identifier, l_a.oic_version, 'Y');
                     select status into l_st from ocd_deployments where deployment_id = l_id;
-                    apex_application.g_print_success_message :=
-                        case when l_st = 'SUCCESS' then 'Ativação enviada ao OIC.'
-                             else 'Ativação FALHOU no OIC. Veja o detalhe em Publicações.' end;
+                    if l_st = 'SUCCESS' then
+                        apex_application.g_print_success_message := 'Ativação enviada ao OIC.';
+                    else
+                        apex_error.add_error(p_message => 'Ativação FALHOU no OIC. Veja o detalhe em Publicações.',
+                                             p_display_location => apex_error.c_inline_in_notification);
+                    end if;
                 end;
                 ```
         }
@@ -355,9 +358,12 @@ page 41 (
                     select * into l_a from ocd_artifacts where artifact_id = :P41_ARTIFACT_ID and env_id = ocd_ui.ctx_env;
                     l_id := ocd_deploy.set_activation(ocd_ui.ctx_project, l_a.env_id, l_a.identifier, l_a.oic_version, 'N');
                     select status into l_st from ocd_deployments where deployment_id = l_id;
-                    apex_application.g_print_success_message :=
-                        case when l_st = 'SUCCESS' then 'Desativação enviada ao OIC.'
-                             else 'Desativação FALHOU no OIC. Veja o detalhe em Publicações.' end;
+                    if l_st = 'SUCCESS' then
+                        apex_application.g_print_success_message := 'Desativação enviada ao OIC.';
+                    else
+                        apex_error.add_error(p_message => 'Desativação FALHOU no OIC. Veja o detalhe em Publicações.',
+                                             p_display_location => apex_error.c_inline_in_notification);
+                    end if;
                 end;
                 ```
         }

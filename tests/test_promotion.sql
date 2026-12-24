@@ -494,6 +494,56 @@ begin
      and last_refresh_at is not null and last_refresh_by is not null and last_deploy_at is not null;
   t(l_n = 3, 'each environment shows its last refresh and deployment');
 
+  ---------------------------------------------------------------------------- failures keep the target, edits are audited
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/dev/__reset', p_http_method => 'POST');
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/test/__reset', p_http_method => 'POST');
+  for i in 1 .. 2 loop authorize(l_envs(i)); l_n := ocd_sync.refresh(l_prj, l_envs(i)); end loop;
+  commit;
+  l_snap_x := ocd_snapshot.capture(l_prj, artifact(l_dev_env, 'INTEGRATION', 'ORDER_SYNC', '01.00.0000'), 'failure test');
+  commit;
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/test/__fail?op=activate', p_http_method => 'POST');
+  l_dep := ocd_deploy.deploy(l_prj, l_snap_x, l_test_env, 'Y');
+  select count(*) into l_n from ocd_deployments where deployment_id = l_dep and status = 'FAILED'
+     and instr(response, 'The target was kept as it was.') > 0;
+  t(l_n = 1, 'failed activation reports that the target was kept');
+  l_n := ocd_sync.refresh(l_prj, l_test_env);
+  select count(*) into l_n from ocd_artifacts where env_id = l_test_env and artifact_type = 'INTEGRATION'
+     and identifier = 'ORDER_SYNC' and status = 'ACTIVATED';
+  t(l_n = 1, 'failed activation leaves the previous integration active');
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/test/__log', p_http_method => 'GET');
+  t(regexp_count(l_dummy, '"method": *"PUT", *"path": *"[^"]*/integrations/archive"') = 2,
+    'the backup was written back over the new version');
+
+  l_mig := ocd_lookup.compare(l_prj, 'Country', l_dev_env, l_test_env);
+  ocd_lookup.select_all_new(l_mig);
+  for r in (select row_no from ocd_lookup_migration_rows where migration_id = l_mig and diff_status = 'DIFFERENT') loop
+    ocd_lookup.set_action(l_mig, r.row_no, 'UPDATE', '["BR","Brasil editado"]');
+  end loop;
+  commit;
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/test/__fail?op=lookup', p_http_method => 'POST');
+  l_dep := ocd_lookup.apply(l_mig);
+  select count(*) into l_n from ocd_deployments where deployment_id = l_dep and status = 'FAILED'
+     and instr(response, 'The target was kept as it was.') > 0;
+  t(l_n = 1, 'failed lookup promotion reports that the target was kept');
+  select count(*) into l_n from ocd_lookup_changes where deployment_id = l_dep;
+  t(l_n = 0, 'a failed promotion records no value change');
+
+  l_mig := ocd_lookup.compare(l_prj, 'Country', l_dev_env, l_test_env);
+  ocd_lookup.select_all_new(l_mig);
+  for r in (select row_no from ocd_lookup_migration_rows where migration_id = l_mig and diff_status = 'DIFFERENT') loop
+    ocd_lookup.set_action(l_mig, r.row_no, 'UPDATE', '["BR","Brasil editado"]');
+  end loop;
+  commit;
+  l_dep := ocd_lookup.apply(l_mig);
+  select count(*) into l_n from ocd_lookup_changes
+   where deployment_id = l_dep and operation = 'UPDATE' and key_value = 'BR' and after_value = 'Brasil editado'
+     and before_value is not null and before_value != after_value and source_value != after_value
+     and edited_yn = 'Y' and applied_by is not null;
+  t(l_n = 1, 'the audit keeps before, source and after of an edited value');
+  select count(*) into l_n from ocd_lookup_changes
+   where deployment_id = l_dep and operation = 'ADD' and before_value is null and edited_yn = 'N';
+  t(l_n > 0, 'added rows are recorded with no previous value');
+
   sign_in('admin');
   cleanup;
   dbms_output.put_line('ALL PASSED');

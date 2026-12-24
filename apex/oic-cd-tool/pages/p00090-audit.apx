@@ -200,4 +200,179 @@ page 90 (
             }
         )
     )
+
+    region lookup-changes (
+        name: Valores de lookup: antes e depois
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select c.applied_at, se.code || ' → ' || te.code as movement, c.lookup_name, c.key_value, c.column_name,
+                       c.before_value, c.source_value, c.after_value,
+                       case c.edited_yn when 'Y' then 'Sim' else 'Não' end as edited,
+                       ch.full_name as changed_by, ap.full_name as approved_by, au.full_name as applied_by
+                  from ocd_lookup_changes c
+                  join ocd_environments se on se.env_id = c.source_env_id
+                  join ocd_environments te on te.env_id = c.target_env_id
+                  join ocd_users au on au.user_id = c.applied_by
+                  left join ocd_users ch on ch.user_id = c.changed_by
+                  left join ocd_users ap on ap.user_id = c.approved_by
+                 where (c.project_id = ocd_ui.ctx_project
+                        or (:P90_SCOPE = 'ALL' and ocd_sec.has_role_yn(null, 'NONE') = 'Y'))
+                   and (:P90_SEARCH is null or instr(upper(c.lookup_name || ' ' || c.key_value || ' ' || au.full_name), upper(:P90_SEARCH)) > 0)
+                 order by c.change_id desc
+                ```
+        }
+        layout {
+            sequence: 60
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Nenhum valor de lookup gravado ainda.
+        }
+
+        column APPLIED_AT (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 10
+            }
+        )
+
+        column MOVEMENT (
+            heading {
+                heading: De → para
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column LOOKUP_NAME (
+            heading {
+                heading: Lookup
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column KEY_VALUE (
+            heading {
+                heading: Chave
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column COLUMN_NAME (
+            heading {
+                heading: Coluna
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column BEFORE_VALUE (
+            heading {
+                heading: Antes
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+
+        column SOURCE_VALUE (
+            heading {
+                heading: Na origem
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+
+        column AFTER_VALUE (
+            heading {
+                heading: Depois
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+        )
+
+        column EDITED (
+            heading {
+                heading: Editado
+                alignment: start
+            }
+            layout {
+                sequence: 90
+            }
+        )
+
+        column CHANGED_BY (
+            heading {
+                heading: Preparado por
+                alignment: start
+            }
+            layout {
+                sequence: 100
+            }
+        )
+
+        column APPROVED_BY (
+            heading {
+                heading: Aprovado por
+                alignment: start
+            }
+            layout {
+                sequence: 110
+            }
+        )
+
+        column APPLIED_BY (
+            heading {
+                heading: Aplicado por
+                alignment: start
+            }
+            layout {
+                sequence: 120
+            }
+        )
+    )
+
 )

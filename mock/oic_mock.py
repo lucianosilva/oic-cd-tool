@@ -132,6 +132,9 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, {})
         if path == "/__log":
             return self.reply(200, st["log"])
+        if path == "/__fail":  # ?op=activate|lookup : the next such call is refused once
+            st.setdefault("fail", set()).add(q.get("op"))
+            return self.reply(200, {})
         if path == "/oauth2/v1/authorize":  # auto-consent, redirects back with a code
             code = uuid.uuid4().hex
             CODES[code] = q
@@ -224,10 +227,16 @@ class H(BaseHTTPRequestHandler):
         if method == "GET":
             return self.reply(200, public(obj))
         if method == "PUT" and kind == "lookups":
+            if "lookup" in st.get("fail", set()):
+                st["fail"].discard("lookup")
+                return self.reply(400, {"detail": "simulated lookup failure"})
             new = json.loads(raw)
             items[key] = dict(obj, columns=new["columns"], rows=new["rows"])
             return self.reply(200, public(items[key]))
         if method == "PATCH" and kind == "integrations":
+            if json.loads(raw)["status"] == "ACTIVATED" and "activate" in st.get("fail", set()):
+                st["fail"].discard("activate")
+                return self.reply(400, {"detail": "simulated activation failure"})
             obj["status"] = json.loads(raw)["status"]
             return self.reply(200, public(obj))
         return self.reply(405, {})

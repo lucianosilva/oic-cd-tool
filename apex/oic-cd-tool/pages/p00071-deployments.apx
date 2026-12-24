@@ -268,4 +268,27 @@ page 71 (
             }
         )
     )
+
+    region failure-note (
+        name: Resultado da publicação
+        type: plSqlDynamicContent
+        source {
+            plsqlCode:
+                ```plsql
+                if :P71_DEPLOYMENT_ID is not null and ocd_ui.failure_message(:P71_DEPLOYMENT_ID) is not null then
+                    htp.p('<div class="ocd-note ocd-note--danger"><strong>'
+                          || apex_escape.html(ocd_ui.failure_message(:P71_DEPLOYMENT_ID)) || '</strong></div>');
+                end if;
+                ```
+        }
+        layout {
+            sequence: 5
+            slot: body
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
 )

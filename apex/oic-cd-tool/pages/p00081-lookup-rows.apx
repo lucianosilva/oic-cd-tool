@@ -726,9 +726,12 @@ page 81 (
                     ocd_ui.guard_migration(:P81_MIGRATION_ID);
                     l_id := ocd_lookup.apply(:P81_MIGRATION_ID);
                     select status into l_st from ocd_deployments where deployment_id = l_id;
-                    apex_application.g_print_success_message :=
-                        case when l_st = 'SUCCESS' then 'Valores gravados no destino.'
-                             else 'O OIC recusou a gravação. Veja o erro em Publicações.' end;
+                    if l_st = 'SUCCESS' then
+                        apex_application.g_print_success_message := 'Valores gravados no destino.';
+                    else
+                        apex_error.add_error(p_message => ocd_ui.failure_message(l_id),
+                                             p_display_location => apex_error.c_inline_in_notification);
+                    end if;
                 end;
                 ```
         }

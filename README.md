@@ -14,6 +14,8 @@ Versionamento, code review e promoção de artefatos do **Oracle Integration Clo
 - Versões guardadas, comparação entre elas (resumo do que mudou e lado a lado) e code review com aprovação.
 - Publicação entre ambientes, com backup antes de substituir.
 - Publicação em qualquer direção entre DEV, TEST e PROD, com histórico de movimentação por artefato e data da última atualização de cada ambiente.
+- Se a publicação falhar, o destino é mantido (ou restaurado do backup) e a tela avisa.
+- Auditoria de antes e depois de cada valor de lookup gravado.
 - Aprovação obrigatória para gravar em produção (publicação e lookups), ligada por padrão.
 - Promoção de lookups linha a linha: você escolhe o que levar e os demais valores do destino ficam como estão.
 

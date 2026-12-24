@@ -38,7 +38,7 @@ Aplicação Oracle APEX 26.1 (interface em português), instalável em um Autono
 
 ## Atualizando uma instalação anterior
 
-Se o banco foi instalado antes da aprovação de lookups ou do histórico de movimentação, dentro de `db/` execute `@upgrade_1_1.sql` e importe a aplicação novamente.
+Para atualizar um banco já instalado, dentro de `db/` execute `@upgrade_1_1.sql` (pode ser repetido) e importe a aplicação novamente.
 
 ## Primeiro uso
 

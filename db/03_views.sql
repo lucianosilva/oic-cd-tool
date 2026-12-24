@@ -129,6 +129,8 @@ create or replace package ocd_ui as
   -- Each guard raises unless the object belongs to a project of the user, then makes that project current.
   procedure guard_snapshot(p_snapshot_id number);
   procedure guard_review(p_review_id number);
+  -- What a failed deployment or promotion left on the target, in the user's words.
+  function failure_message(p_deployment_id number) return varchar2;
   procedure guard_migration(p_migration_id number);
   -- These check the object against the current project and do not change the context.
   procedure assert_artifact(p_artifact_id number);
@@ -296,6 +298,22 @@ create or replace package body ocd_ui as
     guard(l_project);
   exception
     when no_data_found then deny;
+  end;
+
+  function failure_message(p_deployment_id number) return varchar2 is
+    l_d ocd_deployments%rowtype;
+    l_r varchar2(4000);
+  begin
+    select * into l_d from ocd_deployments where deployment_id = p_deployment_id;
+    guard(l_d.project_id);
+    if l_d.status != 'FAILED' then return null; end if;
+    l_r := dbms_lob.substr(l_d.response, 4000, 1);
+    return 'A publicação FALHOU. ' || case
+             when instr(l_r, 'WARNING:') > 0 then 'ATENÇÃO: não foi possível confirmar o estado do destino. Confira no OIC.'
+             when instr(l_r, 'The target was kept as it was.') > 0 then 'O destino continua como estava.'
+             when instr(l_r, 'remains on the target') > 0 then 'O artefato foi importado, mas não ativado; ficou inativo no destino.'
+             else 'Veja o detalhe em Publicações.'
+           end;
   end;
 
   procedure guard_migration(p_migration_id number) is

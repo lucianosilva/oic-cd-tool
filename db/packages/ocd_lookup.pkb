@@ -451,6 +451,63 @@ create or replace package body ocd_lookup as
     return l_lookup;
   end;
 
+  -- Writes, for each selected row, what the target had, what the source has and what was written.
+  procedure record_changes(p_m ocd_lookup_migrations%rowtype, p_deployment_id number, p_user number) is
+    l_columns json_array_t := json_array_t.parse(p_m.columns_json);
+    l_before  json_array_t;
+    l_source  json_array_t;
+    l_after   json_array_t;
+    l_b       varchar2(4000);
+    l_s       varchar2(4000);
+    l_a       varchar2(4000);
+    l_name    varchar2(400);
+
+    function val(p_array json_array_t, p_i pls_integer) return varchar2 is
+    begin
+      if p_array is null or p_i >= p_array.get_size then return null; end if;
+      return p_array.get_string(p_i);
+    end;
+  begin
+    for r in (select * from ocd_lookup_migration_rows
+               where migration_id = p_m.migration_id and action in ('ADD','UPDATE') order by row_no) loop
+      l_before := case when r.target_json is not null then json_array_t.parse(r.target_json) end;
+      l_source := json_array_t.parse(r.source_json);
+      l_after  := json_array_t.parse(nvl(r.override_json, r.source_json));
+      for c in 0 .. l_columns.get_size - 1 loop
+        l_b := val(l_before, c);
+        l_s := val(l_source, c);
+        l_a := val(l_after, c);
+        l_name := l_columns.get_string(c);
+        if r.action = 'ADD' or nvl(l_b, chr(0)) != nvl(l_a, chr(0)) then
+          insert into ocd_lookup_changes (deployment_id, project_id, lookup_name, source_env_id, target_env_id,
+                                          operation, key_value, column_name, before_value, source_value, after_value,
+                                          edited_yn, changed_by, approved_by, applied_by)
+          values (p_deployment_id, p_m.project_id, p_m.lookup_name, p_m.source_env_id, p_m.target_env_id,
+                  r.action, r.key_value, l_name, l_b, l_s, l_a,
+                  case when nvl(l_s, chr(0)) != nvl(l_a, chr(0)) then 'Y' else 'N' end,
+                  r.changed_by, case when p_m.approval_status = 'APPROVED' then p_m.decided_by end, p_user);
+        end if;
+      end loop;
+    end loop;
+  end;
+
+  -- After a refused write: confirms the target still has what it had, writing it back if it does not.
+  function keep_target(p_m ocd_lookup_migrations%rowtype, p_path varchar2, p_before json_object_t) return varchar2 is
+    l_ignore clob;
+  begin
+    if same(content_hash(read_lookup(p_m.target_env_id, p_path)), p_m.target_hash) then
+      return ' The target was kept as it was.';
+    end if;
+    if p_before is not null then
+      l_ignore := ocd_oic.send_json(p_m.target_env_id, 'PUT', p_path, p_before.to_clob);
+      return ' The previous values were written back. The target was kept as it was.';
+    end if;
+    return ' WARNING: check the target, it may have changed.';
+  exception
+    when others then
+      return ' WARNING: could not confirm the target state. Check it in OIC.';
+  end;
+
   function apply(p_migration_id number) return number is
     l_m         ocd_lookup_migrations%rowtype;
     l_path      varchar2(4000);
@@ -521,10 +578,13 @@ create or replace package body ocd_lookup as
              finished_at = systimestamp
        where deployment_id = l_id;
       update ocd_lookup_migrations set status = 'APPLIED' where migration_id = p_migration_id;
+      record_changes(l_m, l_id, l_user);
     exception
       when others then
         l_status := ocd_oic.g_last_status;
-        l_error := substr(sqlerrm, 1, 4000);
+        l_error := substr(sqlerrm, 1, 3500);
+        l_error := l_error || keep_target(l_m, l_path, l_target);
+        delete from ocd_lookup_changes where deployment_id = l_id;
         update ocd_deployments set status = 'FAILED', http_status = l_status, response = l_error,
                finished_at = systimestamp
          where deployment_id = l_id;

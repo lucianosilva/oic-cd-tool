@@ -70,6 +70,14 @@ A publicação vale em qualquer direção (DEV → TEST, DEV → PROD, TEST → 
 - A página de cada artefato mostra o **histórico de movimentação**: de onde para onde, quando, quem, resultado e o erro, se falhou.
 - A página **Ambientes** e o aviso no topo das páginas mostram a última atualização dos artefatos e a última publicação.
 
+### Quando a publicação falha
+
+A tela avisa e o destino fica como estava: se a nova versão chegou a ser importada e a ativação falhou, o backup é gravado de volta e a versão anterior é reativada. Se não for possível confirmar o estado, o aviso começa com **ATENÇÃO** e pede conferência no OIC. Um artefato que não existia no destino e não ativou fica lá, inativo.
+
+### Antes e depois das lookups
+
+Cada gravação bem-sucedida registra, por linha e coluna: valor antes, valor na origem, valor gravado, se foi editado, quem preparou, quem aprovou e quem aplicou. Está em **Auditoria → Valores de lookup: antes e depois**.
+
 ## 6. Primeiro teste em um OIC real
 
 Faça em um ambiente de **desenvolvimento**, com artefatos descartáveis, nesta ordem:

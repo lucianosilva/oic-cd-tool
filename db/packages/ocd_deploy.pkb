@@ -142,6 +142,7 @@ create or replace package body ocd_deploy as
     l_exists      boolean;
     l_deactivated boolean := false;
     l_imported    boolean := false;
+    l_sent        boolean := false;
     l_status      number;
     l_error       varchar2(4000);
     l_parts       varchar2(4000);
@@ -223,6 +224,7 @@ create or replace package body ocd_deploy as
       if l_snap.artifact_type = 'LIBRARY' and not l_exists then
         l_parts := library_parts(l_snap);
       end if;
+      l_sent := true;
       l_response := ocd_oic.send_file(
           p_target_env_id,
           case when l_exists and l_snap.artifact_type != 'LIBRARY' then 'PUT' else 'POST' end,
@@ -240,15 +242,34 @@ create or replace package body ocd_deploy as
       when others then
         l_status := ocd_oic.g_last_status;
         l_error := substr(case when l_imported then 'Imported, but activation failed. ' end || sqlerrm, 1, 3000);
-        if l_deactivated and not l_imported then
-          begin
+        -- A failure must leave the target as it was before.
+        declare
+          l_kept  boolean := false;
+          l_dummy clob;
+        begin
+          if not l_imported then
+            -- A refusal (4xx) or a failure before any write changed nothing. Without an answer we cannot tell.
+            l_kept := not l_sent or nvl(l_status between 400 and 499, false);
+          elsif l_exists and l_snap.artifact_type = 'INTEGRATION' then
+            l_dummy := ocd_oic.send_file(p_target_env_id, 'PUT', l_base || '/archive', l_snap.file_name, l_backup, null);
+            l_error := l_error || ' The previous version was restored on the target.';
+            l_kept := true;
+          else
+            l_error := l_error || ' The imported artifact remains on the target, not activated.';
+          end if;
+          if l_deactivated then
             change_status(p_target_env_id, l_item, 'ACTIVATED');
             l_error := l_error || ' The previous integration was reactivated.';
-          exception
-            when others then
-              l_error := substr(l_error || ' WARNING: the previous integration is still inactive.', 1, 4000);
-          end;
-        end if;
+          end if;
+          if l_kept then
+            l_error := substr(l_error || ' The target was kept as it was.', 1, 4000);
+          elsif not l_imported then
+            l_error := substr(l_error || ' WARNING: check the target, it may have changed.', 1, 4000);
+          end if;
+        exception
+          when others then
+            l_error := substr(l_error || ' WARNING: could not restore the previous state. Check the target in OIC.', 1, 4000);
+        end;
         finish(l_id, 'FAILED', l_status, l_error);
     end;
     return l_id;
