@@ -287,11 +287,20 @@ create or replace package body ocd_lookup as
     return l_out.to_clob;
   end;
 
+  procedure withdraw_approval(p_migration_id number) is
+  begin
+    update ocd_lookup_migrations
+       set approval_status = 'NONE', submitted_by = null, submitted_at = null,
+           decided_by = null, decided_at = null, decision_note = null
+     where migration_id = p_migration_id and approval_status != 'NONE';
+  end;
+
   procedure set_action(p_migration_id number, p_row_no number, p_action varchar2,
                        p_override_json clob default null) is
     l_m        ocd_lookup_migrations%rowtype;
     l_row      ocd_lookup_migration_rows%rowtype;
     l_override clob;
+    l_user     number;
   begin
     l_m := editable_migration(p_migration_id);
     begin
@@ -308,16 +317,89 @@ create or replace package body ocd_lookup as
     if p_action != 'KEEP' and p_override_json is not null then
       l_override := checked_override(p_override_json, l_m, l_row.key_value);
     end if;
-    update ocd_lookup_migration_rows set action = p_action, override_json = l_override
+    if l_row.action = p_action
+       and ((l_row.override_json is null and l_override is null)
+            or nvl(dbms_lob.compare(l_row.override_json, l_override), 1) = 0) then
+      return;  -- saving the same choice again keeps the approval
+    end if;
+    l_user := ocd_sec.current_user_id;
+    update ocd_lookup_migration_rows set action = p_action, override_json = l_override, changed_by = l_user
      where migration_id = p_migration_id and row_no = p_row_no;
+    withdraw_approval(p_migration_id);
   end;
 
   procedure select_all_new(p_migration_id number) is
-    l_m ocd_lookup_migrations%rowtype;
+    l_m    ocd_lookup_migrations%rowtype;
+    l_user number;
   begin
     l_m := editable_migration(p_migration_id);
-    update ocd_lookup_migration_rows set action = 'ADD'
-     where migration_id = l_m.migration_id and diff_status = 'ONLY_SOURCE';
+    l_user := ocd_sec.current_user_id;
+    update ocd_lookup_migration_rows set action = 'ADD', changed_by = l_user
+     where migration_id = l_m.migration_id and diff_status = 'ONLY_SOURCE' and action != 'ADD';
+    if sql%rowcount > 0 then withdraw_approval(l_m.migration_id); end if;
+  end;
+
+  function needs_approval_yn(p_migration_id number) return varchar2 is
+    l_yn varchar2(1);
+  begin
+    select case when e.stage = 'PROD' and p.require_review = 'Y' then 'Y' else 'N' end into l_yn
+      from ocd_lookup_migrations m
+      join ocd_environments e on e.env_id = m.target_env_id
+      join ocd_projects p on p.project_id = m.project_id
+     where m.migration_id = p_migration_id;
+    return l_yn;
+  end;
+
+  procedure submit(p_migration_id number) is
+    l_m    ocd_lookup_migrations%rowtype;
+    l_n    number;
+    l_user number;
+  begin
+    l_m := editable_migration(p_migration_id);
+    select count(*) into l_n from ocd_lookup_migration_rows
+     where migration_id = p_migration_id and action in ('ADD','UPDATE');
+    if l_n = 0 then fail(ocd_sec.e_invalid, 'Select at least one row to add or update.'); end if;
+    l_user := ocd_sec.current_user_id;
+    update ocd_lookup_migrations
+       set approval_status = 'PENDING', submitted_by = l_user, submitted_at = systimestamp,
+           decided_by = null, decided_at = null, decision_note = null
+     where migration_id = p_migration_id;
+    ocd_sec.audit('LOOKUP_SUBMIT', l_m.project_id, l_m.target_env_id,
+                  l_m.lookup_name || ' migration=' || p_migration_id || ' rows=' || l_n);
+  end;
+
+  procedure decide(p_migration_id number, p_status varchar2, p_note varchar2 default null) is
+    l_m    ocd_lookup_migrations%rowtype;
+    l_user number;
+    l_n    number;
+  begin
+    begin
+      select * into l_m from ocd_lookup_migrations where migration_id = p_migration_id for update;
+    exception
+      when no_data_found then fail(ocd_sec.e_invalid, 'Comparison not found.');
+    end;
+    ocd_sec.assert_role(l_m.project_id, 'REVIEWER:PROJECT_ADMIN');
+    if p_status is null or p_status not in ('APPROVED','CHANGES_REQUESTED') then
+      fail(ocd_sec.e_invalid, 'Decision must be APPROVED or CHANGES_REQUESTED.');
+    end if;
+    if l_m.approval_status != 'PENDING' or l_m.status != 'DRAFT' then
+      fail(ocd_sec.e_invalid, 'This selection is not waiting for approval.');
+    end if;
+    l_user := ocd_sec.current_user_id;
+    select count(*) into l_n from ocd_lookup_migration_rows
+     where migration_id = p_migration_id and changed_by = l_user;
+    if l_n > 0 or l_user in (l_m.created_by, l_m.submitted_by) then
+      fail(ocd_sec.e_not_authorized, 'You cannot approve a change you prepared.');
+    end if;
+    if p_status = 'CHANGES_REQUESTED' and trim(p_note) is null then
+      fail(ocd_sec.e_invalid, 'Say what needs to change.');
+    end if;
+    update ocd_lookup_migrations
+       set approval_status = p_status, decided_by = l_user, decided_at = systimestamp,
+           decision_note = substr(trim(p_note), 1, 4000)
+     where migration_id = p_migration_id;
+    ocd_sec.audit('LOOKUP_' || p_status, l_m.project_id, l_m.target_env_id,
+                  l_m.lookup_name || ' migration=' || p_migration_id);
   end;
 
   -- Current target (or a new lookup) with only the selected rows added or replaced.
@@ -389,6 +471,9 @@ create or replace package body ocd_lookup as
     select count(*) into l_selected from ocd_lookup_migration_rows
      where migration_id = p_migration_id and action in ('ADD','UPDATE');
     if l_selected = 0 then fail(ocd_sec.e_invalid, 'Select at least one row to add or update.'); end if;
+    if needs_approval_yn(p_migration_id) = 'Y' and l_m.approval_status != 'APPROVED' then
+      fail(ocd_sec.e_not_authorized, 'Promoting to production needs approval of this selection.');
+    end if;
     l_token := ocd_oauth.access_token(l_m.target_env_id);
     l_path := lookup_path(l_m.project_id, l_m.lookup_name);
 

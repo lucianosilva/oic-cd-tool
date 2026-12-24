@@ -7,7 +7,7 @@ page 80 (
         templateOptions: #DEFAULT#
     }
     security {
-        authorizationScheme: @ctx-writer
+        authorizationScheme: @ctx-member
         pageAccessProtection: argumentsMustHaveChecksum
         formAutoComplete: false
     }
@@ -298,7 +298,10 @@ page 80 (
                 ```sql
                 select m.migration_id, m.lookup_name, s.code as source_code, t.code as target_code,
                        decode(m.status, 'DRAFT', ocd_ui.badge('Rascunho', 'info'), 'APPLIED', ocd_ui.badge('Aplicada', 'ok'),
-                              ocd_ui.badge('Falhou', 'danger')) as status, u.full_name, m.created_at, 'Abrir' as open
+                              ocd_ui.badge('Falhou', 'danger'))
+                       || case when m.status = 'DRAFT' and m.approval_status = 'PENDING' then ' ' || ocd_ui.badge('Aguardando aprovação', 'info')
+                               when m.status = 'DRAFT' and m.approval_status = 'APPROVED' then ' ' || ocd_ui.badge('Aprovada', 'ok')
+                               when m.status = 'DRAFT' and m.approval_status = 'CHANGES_REQUESTED' then ' ' || ocd_ui.badge('Ajuste pedido', 'danger') end as status, u.full_name, m.created_at, 'Abrir' as open
                   from ocd_lookup_migrations m
                   join ocd_environments s on s.env_id = m.source_env_id
                   join ocd_environments t on t.env_id = m.target_env_id

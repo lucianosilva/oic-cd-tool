@@ -13,6 +13,7 @@ Versionamento, code review e promoção de artefatos do **Oracle Integration Clo
 - Atualização de metadados (integrações, lookups, bibliotecas, conexões) para tabelas, e download dos artefatos.
 - Versões guardadas, comparação entre elas (resumo do que mudou e lado a lado) e code review com aprovação.
 - Publicação entre ambientes, com backup antes de substituir.
+- Aprovação obrigatória para gravar em produção (publicação e lookups), ligada por padrão.
 - Promoção de lookups linha a linha: você escolhe o que levar e os demais valores do destino ficam como estão.
 
 ## Como o `.iar` é comparado
@@ -29,8 +30,7 @@ O `.iar` é um ZIP com XML, XSLT, JCA, WSDL, XSD e propriedades. A ferramenta ab
 
 - Não publica projetos inteiros (`.car`) nem conexões.
 - Substituir integração ou restaurar lookup **dentro de um Project** usa um endpoint que não encontramos na documentação pública; precisa ser confirmado em um OIC real.
-- A promoção de lookup para produção não exige aprovação (o deploy de integração exige).
-- Um administrador de projeto pode contornar a regra de "ninguém aprova a própria mudança" (criando outro usuário ou desligando a revisão).
+- Um administrador de projeto ainda pode contornar a regra de "ninguém aprova a própria mudança" criando um segundo usuário.
 - Parte dos textos gerados pelo banco (comparação e resumo) ainda está em inglês.
 
 ## Testes

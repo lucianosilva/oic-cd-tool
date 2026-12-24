@@ -99,9 +99,11 @@ create or replace package body ocd_admin as
   end;
 
   procedure update_project(p_project_id number, p_name varchar2, p_oic_project_code varchar2,
-                           p_name_filter varchar2, p_require_review varchar2) is
+                           p_name_filter varchar2, p_require_review varchar2,
+                           p_justification varchar2 default null) is
     l_name ocd_projects.name%type;
     l_flag varchar2(1);
+    l_old  varchar2(1);
   begin
     assert_project_admin(p_project_id);
     if trim(p_oic_project_code) is not null and trim(p_name_filter) is not null then
@@ -109,6 +111,15 @@ create or replace package body ocd_admin as
     end if;
     l_name := required(p_name, 'Name');
     l_flag := checked_flag(p_require_review);
+    select require_review into l_old from ocd_projects where project_id = p_project_id for update;
+    if l_old = 'Y' and l_flag = 'N' then
+      if not ocd_sec.is_platform_admin then
+        fail(ocd_sec.e_not_authorized, 'Only a platform administrator can turn the production approval off.');
+      end if;
+      if nvl(length(trim(p_justification)), 0) < 10 then
+        fail(ocd_sec.e_invalid, 'Write a justification (10 characters or more) to turn the approval off.');
+      end if;
+    end if;
     update ocd_projects
        set name = l_name, oic_project_code = trim(p_oic_project_code),
            name_filter = trim(p_name_filter), require_review = l_flag
@@ -116,6 +127,10 @@ create or replace package body ocd_admin as
     ocd_sec.audit('PROJECT_UPDATE', p_project_id,
                   p_detail => 'oic_project=' || trim(p_oic_project_code) || ' filter=' || trim(p_name_filter)
                               || ' require_review=' || p_require_review);
+    if l_old != l_flag then
+      ocd_sec.audit(case l_flag when 'Y' then 'APPROVAL_ENABLED' else 'APPROVAL_DISABLED' end, p_project_id,
+                    p_detail => case l_flag when 'N' then 'justification: ' || trim(p_justification) end);
+    end if;
   end;
 
   -- An environment is shared by the organization. Changing where it points (or its stage) affects every
@@ -129,6 +144,39 @@ create or replace package body ocd_admin as
              'This environment is used by projects you do not administer. Ask a platform administrator.');
       end if;
     end loop;
+  end;
+
+  -- Stops a project administrator from skipping PROD approvals by relabelling or re-registering PROD.
+  procedure assert_keeps_prod(p_env_id number, p_org_id number, p_stage varchar2, p_base_url varchar2,
+                              p_service_instance varchar2) is
+    l_old ocd_environments%rowtype;
+    l_n   number;
+  begin
+    if ocd_sec.is_platform_admin then return; end if;
+    select count(*) into l_n from ocd_projects where org_id = p_org_id and require_review = 'Y';
+    if l_n = 0 then return; end if;
+    if p_env_id is not null then
+      begin
+        select * into l_old from ocd_environments where env_id = p_env_id and org_id = p_org_id;
+      exception
+        when no_data_found then return;  -- not this organization's: refused by the caller's own check
+      end;
+      if l_old.stage = 'PROD'
+         and (p_stage != 'PROD' or p_base_url != l_old.base_url
+              or lower(p_service_instance) != lower(l_old.service_instance)) then
+        fail(ocd_sec.e_not_authorized,
+             'Only a platform administrator can change where PROD points or its stage.');
+      end if;
+    end if;
+    if p_stage != 'PROD'
+       and (p_env_id is null or lower(p_service_instance) != lower(l_old.service_instance)
+            or p_stage != l_old.stage) then
+      select count(*) into l_n from ocd_environments
+       where org_id = p_org_id and stage = 'PROD' and lower(service_instance) = lower(p_service_instance);
+      if l_n > 0 then
+        fail(ocd_sec.e_not_authorized, 'This service instance is registered as PROD.');
+      end if;
+    end if;
   end;
 
   function save_environment(p_env_id number, p_org_id number, p_code varchar2, p_name varchar2, p_stage varchar2,
@@ -162,6 +210,7 @@ create or replace package body ocd_admin as
     if p_stage is null or p_stage not in ('DEV','TEST','PROD') then
       fail(ocd_sec.e_invalid, 'Stage must be DEV, TEST or PROD.');
     end if;
+    assert_keeps_prod(p_env_id, p_org_id, p_stage, l_base, l_instance);
     l_secret := ocd_sec.encrypt_text(p_client_secret);
 
     if p_env_id is null then

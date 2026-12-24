@@ -36,6 +36,10 @@ Aplicação Oracle APEX 26.1 (interface em português), instalável em um Autono
 
 3. **Abra a aplicação imediatamente.** Enquanto não existir um administrador, a tela de configuração inicial é pública: a primeira pessoa que acessar vira administradora da plataforma.
 
+## Atualizando uma instalação anterior
+
+Se o banco foi instalado antes da aprovação de lookups, dentro de `db/` execute `@upgrade_1_1.sql` e importe a aplicação novamente.
+
 ## Primeiro uso
 
 1. Crie o administrador e a primeira organização.

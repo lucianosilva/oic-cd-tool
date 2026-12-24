@@ -67,6 +67,16 @@ declare
     dbms_output.put_line('ok ' || p_label);
   end;
 
+  -- Release manager submits the selection, reviewer approves it.
+  procedure approve(p_mig number) is
+  begin
+    sign_in('t3_rel');
+    ocd_lookup.submit(p_mig);
+    sign_in('t3_rev');
+    ocd_lookup.decide(p_mig, 'APPROVED');
+    sign_in('t3_rel');
+  end;
+
   -- Value of the second column for a key in a lookup of an environment; '<absent>' when the key is missing.
   function lookup_value(p_env number, p_lookup varchar2, p_key varchar2) return varchar2 is
     l_rows json_array_t;
@@ -84,6 +94,13 @@ declare
   begin
     l_dummy := ocd_oic.send_json(p_env, 'PUT', '/lookups/' || p_lookup,
       to_clob('{"name":"' || p_lookup || '","columns":["code","name"],"rows":' || p_rows || '}'));
+  end;
+
+  function approval_of(p_mig number) return varchar2 is
+    l_s ocd_lookup_migrations.approval_status%type;
+  begin
+    select approval_status into l_s from ocd_lookup_migrations where migration_id = p_mig;
+    return l_s;
   end;
 
   function row_no(p_mig number, p_key varchar2) return number is
@@ -188,9 +205,9 @@ begin
   raises('ocd_admin.set_member_roles(' || l_prj || ', ' || l_org || ' * 0 - 1, ''VIEWER'');', -20002,
          'roles only change for members');
 
-  l_dev_env := ocd_admin.save_environment(null, l_org, 'DEV', 'DEV', 'DEV', c_mock || '/dev/', 'inst',
+  l_dev_env := ocd_admin.save_environment(null, l_org, 'DEV', 'DEV', 'DEV', c_mock || '/dev/', 'inst-dev',
                                           c_mock || '/dev', 'cid', 'secret', 'scope');
-  l_prod_env := ocd_admin.save_environment(null, l_org, 'PROD', 'PROD', 'PROD', c_mock || '/prod', 'inst',
+  l_prod_env := ocd_admin.save_environment(null, l_org, 'PROD', 'PROD', 'PROD', c_mock || '/prod', 'inst-prod',
                                            c_mock || '/prod', 'cid', 'secret', 'scope');
   ocd_admin.link_environment(l_prj, l_dev_env);
   ocd_admin.link_environment(l_prj, l_prod_env);
@@ -210,6 +227,16 @@ begin
          || ', ''PROD'', ''PROD'', ''DEV'', ''' || c_mock || '/prod'', ''inst'', ''' || c_mock
          || '/prod'', ''cid'', null, ''scope''); end;', -20001,
          'cannot change the stage of an environment used by a project one does not administer');
+  sign_in('t3_padmin');
+  raises('declare n number; begin n := ocd_admin.save_environment(null, ' || l_org
+         || ', ''PRODCOPY'', ''copy'', ''DEV'', ''' || c_mock || '/prod'', ''INST-PROD'', ''' || c_mock
+         || '/prod'', ''cid'', ''s'', ''scope''); end;', -20001,
+         'project admin cannot register the PROD instance again as DEV');
+  raises('declare n number; begin n := ocd_admin.save_environment(' || l_prod_env || ', ' || l_org
+         || ', ''PROD'', ''PROD'', ''PROD'', ''' || c_mock || '/test'', ''other'', ''' || c_mock
+         || '/prod'', ''cid'', null, ''scope''); end;', -20001,
+         'project admin cannot repoint PROD while approvals are required');
+
   sign_in('t3_dev');
   raises('ocd_admin.remove_member(' || l_prj || ', ' || l_view || ');', -20001, 'developer cannot manage members');
 
@@ -298,6 +325,26 @@ begin
   raises('ocd_lookup.set_action(' || l_mig || ', ' || row_no(l_mig, 'AR') || ', ''ADD'', ''["US","x"]'');', -20002,
          'edited value cannot change the key');
   ocd_lookup.select_all_new(l_mig);
+  raises('declare n number; begin n := ocd_lookup.apply(' || l_mig || '); end;', -20001,
+         'PROD promotion blocked without approval');
+  ocd_lookup.submit(l_mig);
+  raises('ocd_lookup.decide(' || l_mig || ', ''APPROVED'');', -20001, 'submitter without reviewer role cannot approve');
+  sign_in('admin');
+  ocd_admin.set_member_roles(l_prj, l_rel, 'RELEASE_MANAGER:REVIEWER');
+  sign_in('t3_rel');
+  raises('ocd_lookup.decide(' || l_mig || ', ''APPROVED'');', -20001, 'nobody approves their own selection');
+  sign_in('t3_rev');
+  raises('ocd_lookup.decide(' || l_mig || ', ''CHANGES_REQUESTED'');', -20002, 'changes requested needs a note');
+  ocd_lookup.decide(l_mig, 'APPROVED');
+  sign_in('t3_rel');
+  ocd_lookup.set_action(l_mig, row_no(l_mig, 'AR'), 'ADD');
+  t(approval_of(l_mig) = 'APPROVED', 'saving the same selection keeps the approval');
+  ocd_lookup.set_action(l_mig, row_no(l_mig, 'BR'), 'UPDATE');
+  t(approval_of(l_mig) = 'NONE', 'changing the selection withdraws the approval');
+  raises('declare n number; begin n := ocd_lookup.apply(' || l_mig || '); end;', -20001,
+         'changed selection cannot be applied');
+  ocd_lookup.set_action(l_mig, row_no(l_mig, 'BR'), 'KEEP');
+  approve(l_mig);
   l_dep := ocd_lookup.apply(l_mig);
   check_dep(l_dep, 'SUCCESS', 'LOOKUP_MERGE', 'lookup promotion applied');
   t(dep(l_dep).backup_snapshot_id is not null, 'lookup backed up before writing');
@@ -310,11 +357,13 @@ begin
   -- Commas, quotes and empty values survive an edited update.
   l_mig := ocd_lookup.compare(l_prj, 'Country', l_dev_env, l_prod_env);
   ocd_lookup.set_action(l_mig, row_no(l_mig, 'BR'), 'UPDATE', '["BR","Brasil, \"novo\""]');
+  approve(l_mig);
   l_dep := ocd_lookup.apply(l_mig);
   check_dep(l_dep, 'SUCCESS', 'LOOKUP_MERGE', 'edited update applied');
   t(lookup_value(l_prod_env, 'Country', 'BR') = 'Brasil, "novo"', 'commas and quotes survive');
   l_mig := ocd_lookup.compare(l_prj, 'Country', l_dev_env, l_prod_env);
   ocd_lookup.set_action(l_mig, row_no(l_mig, 'BR'), 'UPDATE', '["BR",""]');
+  approve(l_mig);
   l_dep := ocd_lookup.apply(l_mig);
   select count(*) into l_n from ocd_lookup_migration_rows
    where migration_id = l_mig and key_value = 'BR' and dbms_lob.compare(override_json, to_clob('["BR",""]')) = 0;
@@ -324,6 +373,7 @@ begin
   -- Drift: the target changes between compare and apply.
   l_mig := ocd_lookup.compare(l_prj, 'Country', l_dev_env, l_prod_env);
   ocd_lookup.set_action(l_mig, row_no(l_mig, 'BR'), 'UPDATE');
+  approve(l_mig);
   commit;
   put_lookup(l_prod_env, 'Country', '[{"rowData":["BR","changed elsewhere"]}]');
   raises('declare n number; begin n := ocd_lookup.apply(' || l_mig || '); end;', -20002, 'drift detected');
@@ -345,6 +395,7 @@ begin
   -- Lookup that does not exist yet in the target: only selected rows are created.
   l_mig := ocd_lookup.compare(l_prj, 'Currency', l_dev_env, l_prod_env);
   ocd_lookup.select_all_new(l_mig);
+  approve(l_mig);
   l_dep := ocd_lookup.apply(l_mig);
   check_dep(l_dep, 'SUCCESS', 'LOOKUP_MERGE', 'new lookup created');
   t(lookup_value(l_prod_env, 'Currency', 'BRL') = 'Real' and dep(l_dep).backup_snapshot_id is null,
@@ -368,6 +419,27 @@ begin
   ocd_admin.remove_member(l_prj, l_view);
   sign_in('t3_view');
   t(not ocd_sec.has_role(l_prj, 'VIEWER'), 'removed member loses access');
+
+  ---------------------------------------------------------------------------- turning approval off
+  sign_in('admin');
+  update ocd_projects set require_review = 'Y' where project_id = l_prj;
+  sign_in('t3_padmin');
+  raises('ocd_admin.update_project(' || l_prj || ', ''Orders'', null, null, ''N'', ''urgent release tonight'');',
+         -20001, 'project admin cannot turn approval off');
+  sign_in('admin');
+  raises('ocd_admin.update_project(' || l_prj || ', ''Orders'', null, null, ''N'');', -20002,
+         'turning approval off needs a justification');
+  raises('ocd_admin.update_project(' || l_prj || ', ''Orders'', null, null, ''N'', ''   x   '');', -20002,
+         'a token justification is refused');
+  ocd_admin.update_project(l_prj, 'Orders', null, null, 'N', 'Sandbox project without reviewers');
+  select count(*) into l_n from ocd_audit_log
+   where project_id = l_prj and action = 'APPROVAL_DISABLED' and username = 'admin'
+     and detail like '%Sandbox project without reviewers%';
+  t(l_n = 1, 'justification recorded in the audit log');
+  sign_in('t3_padmin');
+  ocd_admin.update_project(l_prj, 'Orders', null, null, 'Y');
+  select count(*) into l_n from ocd_audit_log where project_id = l_prj and action = 'APPROVAL_ENABLED';
+  t(l_n = 1, 'project admin can turn approval on again');
 
   sign_in('admin');
   cleanup;

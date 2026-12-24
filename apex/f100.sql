@@ -33,17 +33,17 @@ prompt APPLICATION 100 - OIC CD Tool
 -- Application Export:
 --   Application:     100
 --   Name:            OIC CD Tool
---   Date and Time:   21:34 Wednesday December 23, 2026
---   Exported By:     OCDUI
+--   Date and Time:   03:01 Thursday December 24, 2026
+--   Exported By:     OCD
 --   Flashback:       0
 --   Export Type:     Application Export
 --     Pages:                     30
---       Items:                  101
+--       Items:                  103
 --       Validations:             10
---       Processes:               57
---       Regions:                 84
---       Buttons:                 58
---       Dynamic Actions:         19
+--       Processes:               60
+--       Regions:                 85
+--       Buttons:                 61
+--       Dynamic Actions:         20
 --     Shared Components:
 --       Logic:
 --         Items:                  2
@@ -106,7 +106,7 @@ wwv_imp_workspace.create_flow(
 ,p_error_handling_function=>'ocd_ui.handle_error'
 ,p_modernization_available=>'Y'
 ,p_file_prefix=>nvl(wwv_flow_application_install.get_static_app_file_prefix,'')
-,p_files_version=>2461398213359
+,p_files_version=>2461399030117
 ,p_print_server_type=>'NATIVE'
 ,p_file_storage=>'DB'
 ,p_is_pwa=>'Y'
@@ -360,7 +360,7 @@ wwv_flow_imp_shared.create_list_item(
 ,p_static_id=>'lookups'
 ,p_list_item_link_target=>'f?p=&APP_ID.:80:&SESSION.::&DEBUG.'
 ,p_list_item_icon=>'fa-table'
-,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
+,p_security_scheme=>wwv_flow_imp.id(7602180281198487)
 ,p_list_item_current_type=>'COLON_DELIMITED_PAGE_LIST'
 ,p_list_item_current_for_pages=>'80,81'
 );
@@ -1211,7 +1211,7 @@ wwv_flow_imp_shared.create_theme(
 ,p_default_required_label=>1610598484065263269
 ,p_default_navbar_list_template=>2849019392706229583
 ,p_file_prefix=>nvl(wwv_flow_application_install.get_static_theme_file_prefix(42),'#APEX_FILES#themes/theme_42/26.1/')
-,p_files_version=>2461398213400
+,p_files_version=>2461399030118
 ,p_icon_library=>'FONTAPEX'
 ,p_javascript_file_urls=>wwv_flow_string.join(wwv_flow_t_varchar2(
 '#APEX_FILES#libraries/apex/#MIN_DIRECTORY#widget.stickyWidget#MIN#.js?v=#APEX_VERSION#',
@@ -2122,7 +2122,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10602107069341309)
+ p_id=>wwv_flow_imp.id(11002161386065741)
 ,p_branch_action=>'f?p=&APP_ID.:1:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -2754,6 +2754,29 @@ wwv_flow_imp_page.create_page_item(
   'trim_spaces', 'BOTH')).to_clob
 );
 wwv_flow_imp_page.create_page_item(
+ p_id=>wwv_flow_imp.id(10937051271033517)
+,p_name=>'P12_JUSTIFICATION'
+,p_item_sequence=>85
+,p_item_plug_id=>wwv_flow_imp.id(7807698881216401)
+,p_prompt=>unistr('Justificativa para desligar a aprova\00E7\00E3o')
+,p_source_type=>'ALWAYS_NULL'
+,p_display_as=>'NATIVE_TEXTAREA'
+,p_cMaxlength=>3000
+,p_cHeight=>3
+,p_label_alignment=>'RIGHT-CENTER'
+,p_field_alignment=>'LEFT-CENTER'
+,p_display_when=>'select 1 from dual where :P12_PROJECT_ID is not null and ocd_sec.is_platform_admin'
+,p_display_when_type=>'EXISTS'
+,p_field_template=>1610598304472262251
+,p_item_template_options=>'#DEFAULT#'
+,p_help_text=>unistr('Obrigat\00F3ria ao mudar de Sim para N\00E3o. S\00F3 o administrador da plataforma pode desligar; o texto fica na auditoria.')
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'auto_height', 'N',
+  'character_counter', 'N',
+  'resizable', 'Y',
+  'trim_spaces', 'BOTH')).to_clob
+);
+wwv_flow_imp_page.create_page_item(
  p_id=>wwv_flow_imp.id(7808142676216402)
 ,p_name=>'P12_NAME'
 ,p_is_required=>true
@@ -2851,7 +2874,7 @@ wwv_flow_imp_page.create_page_item(
 ,p_item_sequence=>80
 ,p_item_plug_id=>wwv_flow_imp.id(7807698881216401)
 ,p_item_default=>'Y'
-,p_prompt=>unistr('Exigir revis\00E3o aprovada para produ\00E7\00E3o')
+,p_prompt=>unistr('Exigir aprova\00E7\00E3o para produ\00E7\00E3o (publica\00E7\00E3o e lookups)')
 ,p_source_type=>'ALWAYS_NULL'
 ,p_display_as=>'NATIVE_SELECT_LIST'
 ,p_lov=>unistr('STATIC2:Sim;Y,N\00E3o;N')
@@ -2942,7 +2965,9 @@ wwv_flow_imp_page.create_page_process(
 ,p_process_type=>'NATIVE_PLSQL'
 ,p_process_name=>'Update project'
 ,p_static_id=>'save'
-,p_process_sql_clob=>'ocd_admin.update_project(:P12_PROJECT_ID, :P12_NAME, :P12_OIC_PROJECT_CODE, :P12_NAME_FILTER, :P12_REQUIRE_REVIEW);'
+,p_process_sql_clob=>wwv_flow_string.join(wwv_flow_t_varchar2(
+'ocd_admin.update_project(:P12_PROJECT_ID, :P12_NAME, :P12_OIC_PROJECT_CODE, :P12_NAME_FILTER, :P12_REQUIRE_REVIEW,',
+'                         :P12_JUSTIFICATION);'))
 ,p_process_clob_language=>'PLSQL'
 ,p_error_display_location=>'INLINE_IN_NOTIFICATION'
 ,p_process_when_button_id=>wwv_flow_imp.id(7808962415216403)
@@ -3127,7 +3152,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10602881035341342)
+ p_id=>wwv_flow_imp.id(11002917171065798)
 ,p_branch_action=>'f?p=&APP_ID.:13:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -3678,7 +3703,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10603230216341345)
+ p_id=>wwv_flow_imp.id(11003314225065801)
 ,p_branch_action=>'f?p=&APP_ID.:20:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -5396,7 +5421,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10604326382341386)
+ p_id=>wwv_flow_imp.id(11004423966065867)
 ,p_branch_action=>'f?p=&APP_ID.:40:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -5813,7 +5838,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10604533638341388)
+ p_id=>wwv_flow_imp.id(11004607129065869)
 ,p_branch_action=>'f?p=&APP_ID.:41:&SESSION.::&DEBUG.::P41_ARTIFACT_ID:&P41_ARTIFACT_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -6815,7 +6840,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10605163148341422)
+ p_id=>wwv_flow_imp.id(11005279543065923)
 ,p_branch_action=>'f?p=&APP_ID.:51:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -7049,7 +7074,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10605327100341423)
+ p_id=>wwv_flow_imp.id(11005481760065924)
 ,p_branch_action=>'f?p=&APP_ID.:61:&SESSION.::&DEBUG.:61:P61_REVIEW_ID:&P52_REVIEW_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -7364,7 +7389,7 @@ wwv_flow_imp_page.create_report_columns(
 ,p_include_in_export=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10605591142341423)
+ p_id=>wwv_flow_imp.id(11005617405065925)
 ,p_branch_action=>'f?p=&APP_ID.:60:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -7800,7 +7825,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10605789717341454)
+ p_id=>wwv_flow_imp.id(11005800460065974)
 ,p_branch_action=>'f?p=&APP_ID.:61:&SESSION.::&DEBUG.::P61_REVIEW_ID:&P61_REVIEW_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8191,7 +8216,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10605965083341456)
+ p_id=>wwv_flow_imp.id(11006078589065976)
 ,p_branch_action=>'f?p=&APP_ID.:71:&SESSION.::&DEBUG.::P71_DEPLOYMENT_ID:&P70_RESULT.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8200,7 +8225,7 @@ wwv_flow_imp_page.create_page_branch(
 ,p_branch_condition=>'DEPLOY,DEPLOY_PROD'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10606090623341456)
+ p_id=>wwv_flow_imp.id(11006100844065976)
 ,p_branch_action=>'f?p=&APP_ID.:70:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8588,7 +8613,7 @@ wwv_flow_imp_page.create_page(
 ,p_autocomplete_on_off=>'OFF'
 ,p_step_template=>4073832297226169690
 ,p_page_template_options=>'#DEFAULT#'
-,p_required_role=>wwv_flow_imp.id(7602323167198487)
+,p_required_role=>wwv_flow_imp.id(7602180281198487)
 ,p_protection_level=>'C'
 );
 wwv_flow_imp_page.create_page_plug(
@@ -8632,7 +8657,10 @@ wwv_flow_imp_page.create_report_region(
 ,p_source=>wwv_flow_string.join(wwv_flow_t_varchar2(
 'select m.migration_id, m.lookup_name, s.code as source_code, t.code as target_code,',
 '       decode(m.status, ''DRAFT'', ocd_ui.badge(''Rascunho'', ''info''), ''APPLIED'', ocd_ui.badge(''Aplicada'', ''ok''),',
-'              ocd_ui.badge(''Falhou'', ''danger'')) as status, u.full_name, m.created_at, ''Abrir'' as open',
+'              ocd_ui.badge(''Falhou'', ''danger''))',
+unistr('       || case when m.status = ''DRAFT'' and m.approval_status = ''PENDING'' then '' '' || ocd_ui.badge(''Aguardando aprova\00E7\00E3o'', ''info'')'),
+'               when m.status = ''DRAFT'' and m.approval_status = ''APPROVED'' then '' '' || ocd_ui.badge(''Aprovada'', ''ok'')',
+'               when m.status = ''DRAFT'' and m.approval_status = ''CHANGES_REQUESTED'' then '' '' || ocd_ui.badge(''Ajuste pedido'', ''danger'') end as status, u.full_name, m.created_at, ''Abrir'' as open',
 '  from ocd_lookup_migrations m',
 '  join ocd_environments s on s.env_id = m.source_env_id',
 '  join ocd_environments t on t.env_id = m.target_env_id',
@@ -8767,7 +8795,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10606400667341469)
+ p_id=>wwv_flow_imp.id(11006580184066007)
 ,p_branch_action=>'f?p=&APP_ID.:81:&SESSION.::&DEBUG.::P81_MIGRATION_ID:&P80_RESULT.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8775,7 +8803,7 @@ wwv_flow_imp_page.create_page_branch(
 ,p_branch_sequence=>120
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10606501349341470)
+ p_id=>wwv_flow_imp.id(11006678367066008)
 ,p_branch_action=>'f?p=&APP_ID.:80:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -9041,8 +9069,31 @@ unistr('        htp.p(''<div class="ocd-note ocd-note--danger">A aplica\00E7\00E
 '    elsif r.t_stage = ''PROD'' then',
 unistr('        htp.p(''<div class="ocd-note ocd-note--danger"><strong>O destino \00E9 PRODU\00C7\00C3O.</strong> Confira cada valor marcado antes de aplicar.</div>'');'),
 '    end if;',
+'    if r.status = ''DRAFT'' and ocd_lookup.needs_approval_yn(r.migration_id) = ''Y'' then',
+'        htp.p(case r.approval_status',
+unistr('            when ''PENDING'' then ''<div class="ocd-note ocd-note--info"><strong>Aguardando aprova\00E7\00E3o.</strong> Quem aprova \00E9 um revisor que n\00E3o preparou esta sele\00E7\00E3o. Mudar a sele\00E7\00E3o cancela o pedido.</div>'''),
+unistr('            when ''APPROVED'' then ''<div class="ocd-note ocd-note--ok"><strong>Sele\00E7\00E3o aprovada.</strong> Pode aplicar em produ\00E7\00E3o. Qualquer mudan\00E7a exige nova aprova\00E7\00E3o.</div>'''),
+'            when ''CHANGES_REQUESTED'' then ''<div class="ocd-note ocd-note--danger"><strong>Ajuste pedido:</strong> '' || apex_escape.html(r.decision_note) || ''</div>''',
+unistr('            else ''<div class="ocd-note ocd-note--info">Este projeto exige aprova\00E7\00E3o antes de gravar em produ\00E7\00E3o. Marque as linhas e envie para aprova\00E7\00E3o.</div>'''),
+'        end);',
+'    end if;',
 'end loop;'))
 ,p_plug_source_type=>'NATIVE_PLSQL'
+);
+wwv_flow_imp_page.create_page_plug(
+ p_id=>wwv_flow_imp.id(11006819447066009)
+,p_plug_name=>unistr('Decis\00E3o')
+,p_static_id=>'note-region'
+,p_parent_plug_id=>wwv_flow_imp.id(9221540039279721)
+,p_region_template_options=>'#DEFAULT#'
+,p_plug_template=>4502917002193490937
+,p_plug_display_sequence=>55
+,p_plug_display_point=>'SUB_REGIONS'
+,p_plug_item_display_point=>'ABOVE'
+,p_location=>null
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'expand_shortcuts', 'N',
+  'output_as', 'HTML')).to_clob
 );
 wwv_flow_imp_page.create_page_button(
  p_id=>wwv_flow_imp.id(9222230411279739)
@@ -9077,11 +9128,32 @@ wwv_flow_imp_page.create_page_button(
 ,p_button_image_alt=>unistr('Aplicar em PRODU\00C7\00C3O')
 ,p_button_position=>'CREATE'
 ,p_warn_on_unsaved_changes=>null
-,p_button_condition=>'select 1 from ocd_lookup_migrations m join ocd_environments e on e.env_id = m.target_env_id where m.migration_id = :P81_MIGRATION_ID and m.status = ''DRAFT'' and e.stage = ''PROD'''
+,p_button_condition=>'select 1 from ocd_lookup_migrations m join ocd_environments e on e.env_id = m.target_env_id where m.migration_id = :P81_MIGRATION_ID and m.status = ''DRAFT'' and e.stage = ''PROD'' and (ocd_lookup.needs_approval_yn(m.migration_id) = ''N'' or m.approval_sta'
+||'tus = ''APPROVED'')'
 ,p_button_condition_type=>'EXISTS'
 ,p_icon_css_classes=>'fa-exclamation-triangle'
 ,p_grid_new_row=>'Y'
 ,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
+);
+wwv_flow_imp_page.create_page_button(
+ p_id=>wwv_flow_imp.id(10941443934033821)
+,p_button_sequence=>114
+,p_button_plug_id=>wwv_flow_imp.id(9614686181301504)
+,p_button_name=>'APPROVE'
+,p_static_id=>'approve'
+,p_show_as_disabled=>false
+,p_button_action=>'SUBMIT'
+,p_button_template_options=>'#DEFAULT#:t-Button--iconLeft'
+,p_button_template_id=>2084305881903810008
+,p_button_is_hot=>'Y'
+,p_button_image_alt=>'Aprovar'
+,p_button_position=>'CREATE'
+,p_button_condition=>'select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = ''DRAFT'' and ocd_lookup.needs_approval_yn(m.migration_id) = ''Y'' and m.approval_status = ''PENDING'' and ocd_sec.current_user_id not in (m.created_by, nvl(m.sub'
+||'mitted_by, 0)) and not exists (select 1 from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.changed_by = ocd_sec.current_user_id)'
+,p_button_condition_type=>'EXISTS'
+,p_icon_css_classes=>'fa-check'
+,p_grid_new_row=>'Y'
+,p_security_scheme=>wwv_flow_imp.id(7602510951198488)
 );
 wwv_flow_imp_page.create_page_button(
  p_id=>wwv_flow_imp.id(9221939856279739)
@@ -9097,6 +9169,25 @@ wwv_flow_imp_page.create_page_button(
 ,p_button_position=>'PREVIOUS'
 ,p_button_redirect_url=>'f?p=&APP_ID.:80:&SESSION.::&DEBUG.'
 ,p_grid_new_row=>'Y'
+);
+wwv_flow_imp_page.create_page_button(
+ p_id=>wwv_flow_imp.id(10941592135033821)
+,p_button_sequence=>116
+,p_button_plug_id=>wwv_flow_imp.id(9614686181301504)
+,p_button_name=>'REQUEST_CHANGES'
+,p_static_id=>'request-changes'
+,p_show_as_disabled=>false
+,p_button_action=>'SUBMIT'
+,p_button_template_options=>'#DEFAULT#:t-Button--iconLeft'
+,p_button_template_id=>2084305881903810008
+,p_button_image_alt=>'Pedir ajuste'
+,p_button_position=>'CREATE'
+,p_button_condition=>'select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = ''DRAFT'' and ocd_lookup.needs_approval_yn(m.migration_id) = ''Y'' and m.approval_status = ''PENDING'' and ocd_sec.current_user_id not in (m.created_by, nvl(m.sub'
+||'mitted_by, 0)) and not exists (select 1 from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.changed_by = ocd_sec.current_user_id)'
+,p_button_condition_type=>'EXISTS'
+,p_icon_css_classes=>'fa-undo'
+,p_grid_new_row=>'Y'
+,p_security_scheme=>wwv_flow_imp.id(7602510951198488)
 );
 wwv_flow_imp_page.create_page_button(
  p_id=>wwv_flow_imp.id(9222121598279739)
@@ -9135,8 +9226,28 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 ,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
 );
+wwv_flow_imp_page.create_page_button(
+ p_id=>wwv_flow_imp.id(10941343077033821)
+,p_button_sequence=>112
+,p_button_plug_id=>wwv_flow_imp.id(9614686181301504)
+,p_button_name=>'SUBMIT_APPROVAL'
+,p_static_id=>'submit-approval'
+,p_show_as_disabled=>false
+,p_button_action=>'DEFINED_BY_DA'
+,p_button_template_options=>'#DEFAULT#:t-Button--iconLeft'
+,p_button_template_id=>2084305881903810008
+,p_button_is_hot=>'Y'
+,p_button_image_alt=>unistr('Enviar para aprova\00E7\00E3o')
+,p_button_position=>'CREATE'
+,p_warn_on_unsaved_changes=>null
+,p_button_condition=>'select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = ''DRAFT'' and ocd_lookup.needs_approval_yn(m.migration_id) = ''Y'' and m.approval_status in (''NONE'',''CHANGES_REQUESTED'')'
+,p_button_condition_type=>'EXISTS'
+,p_icon_css_classes=>'fa-send'
+,p_grid_new_row=>'Y'
+,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
+);
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10606790927341471)
+ p_id=>wwv_flow_imp.id(11006917488066010)
 ,p_branch_action=>'f?p=&APP_ID.:81:&SESSION.::&DEBUG.::P81_MIGRATION_ID:&P81_MIGRATION_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -9152,6 +9263,30 @@ wwv_flow_imp_page.create_page_item(
 ,p_protection_level=>'S'
 ,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
   'value_protected', 'Y')).to_clob
+);
+wwv_flow_imp_page.create_page_item(
+ p_id=>wwv_flow_imp.id(10941219514033820)
+,p_name=>'P81_NOTE'
+,p_item_sequence=>118
+,p_item_plug_id=>wwv_flow_imp.id(11006819447066009)
+,p_prompt=>unistr('Observa\00E7\00E3o da decis\00E3o')
+,p_source_type=>'ALWAYS_NULL'
+,p_display_as=>'NATIVE_TEXTAREA'
+,p_cMaxlength=>4000
+,p_cHeight=>3
+,p_label_alignment=>'RIGHT-CENTER'
+,p_field_alignment=>'LEFT-CENTER'
+,p_display_when=>'select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = ''DRAFT'' and ocd_lookup.needs_approval_yn(m.migration_id) = ''Y'' and m.approval_status = ''PENDING'' and ocd_sec.current_user_id not in (m.created_by, nvl(m.sub'
+||'mitted_by, 0)) and not exists (select 1 from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.changed_by = ocd_sec.current_user_id)'
+,p_display_when_type=>'EXISTS'
+,p_field_template=>1610598304472262251
+,p_item_template_options=>'#DEFAULT#'
+,p_security_scheme=>wwv_flow_imp.id(7602510951198488)
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'auto_height', 'N',
+  'character_counter', 'N',
+  'resizable', 'Y',
+  'trim_spaces', 'BOTH')).to_clob
 );
 wwv_flow_imp_page.create_page_da_event(
  p_id=>wwv_flow_imp.id(9222669541279739)
@@ -9229,6 +9364,30 @@ wwv_flow_imp_page.create_page_da_action(
 ,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
   'js_code', unistr('ocd.save().then(function () { apex.message.showPageSuccess(''Sele\00E7\00E3o salva.''); });'))).to_clob
 );
+wwv_flow_imp_page.create_page_da_event(
+ p_id=>wwv_flow_imp.id(10941696360033821)
+,p_name=>'submit-for-approval'
+,p_static_id=>'submit-for-approval'
+,p_event_sequence=>145
+,p_triggering_element_type=>'BUTTON'
+,p_triggering_button_id=>wwv_flow_imp.id(10941343077033821)
+,p_bind_type=>'bind'
+,p_execution_type=>'IMMEDIATE'
+,p_bind_event_type=>'click'
+);
+wwv_flow_imp_page.create_page_da_action(
+ p_id=>wwv_flow_imp.id(10941705365033821)
+,p_event_id=>wwv_flow_imp.id(10941696360033821)
+,p_event_result=>'TRUE'
+,p_action_sequence=>10
+,p_execute_on_page_init=>'N'
+,p_static_id=>'run'
+,p_action=>'NATIVE_JAVASCRIPT_CODE'
+,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
+  'js_code', wwv_flow_string.join(wwv_flow_t_varchar2(
+    'if (!document.querySelector(''#ocdLookupGrid .ocd-pick:checked'')) { apex.message.alert(''Marque pelo menos uma linha para levar ao destino.''); return; }',
+    'ocd.save().then(function () { apex.submit({ request: ''SUBMIT_APPROVAL'', showWait: true }); });')))).to_clob
+);
 wwv_flow_imp_page.create_page_process(
  p_id=>wwv_flow_imp.id(9223187312279739)
 ,p_process_sequence=>150
@@ -9279,6 +9438,58 @@ unistr('             else ''O OIC recusou a grava\00E7\00E3o. Veja o erro em Pub
 ,p_process_when=>'APPLY'
 ,p_process_when_type=>'REQUEST_EQUALS_CONDITION'
 ,p_internal_uid=>9223314040279740
+);
+wwv_flow_imp_page.create_page_process(
+ p_id=>wwv_flow_imp.id(10941915698033822)
+,p_process_sequence=>164
+,p_process_point=>'AFTER_SUBMIT'
+,p_process_type=>'NATIVE_PLSQL'
+,p_process_name=>'Approve selection'
+,p_static_id=>'do-approve'
+,p_process_sql_clob=>wwv_flow_string.join(wwv_flow_t_varchar2(
+'ocd_ui.guard_migration(:P81_MIGRATION_ID);',
+'ocd_lookup.decide(:P81_MIGRATION_ID, ''APPROVED'', :P81_NOTE);'))
+,p_process_clob_language=>'PLSQL'
+,p_error_display_location=>'INLINE_IN_NOTIFICATION'
+,p_process_when_button_id=>wwv_flow_imp.id(10941443934033821)
+,p_process_success_message=>unistr('Sele\00E7\00E3o aprovada.')
+,p_security_scheme=>wwv_flow_imp.id(7602510951198488)
+,p_internal_uid=>10941915698033822
+);
+wwv_flow_imp_page.create_page_process(
+ p_id=>wwv_flow_imp.id(10942099852033822)
+,p_process_sequence=>166
+,p_process_point=>'AFTER_SUBMIT'
+,p_process_type=>'NATIVE_PLSQL'
+,p_process_name=>'Request changes'
+,p_static_id=>'do-request-changes'
+,p_process_sql_clob=>wwv_flow_string.join(wwv_flow_t_varchar2(
+'ocd_ui.guard_migration(:P81_MIGRATION_ID);',
+'ocd_lookup.decide(:P81_MIGRATION_ID, ''CHANGES_REQUESTED'', :P81_NOTE);'))
+,p_process_clob_language=>'PLSQL'
+,p_error_display_location=>'INLINE_IN_NOTIFICATION'
+,p_process_when_button_id=>wwv_flow_imp.id(10941592135033821)
+,p_process_success_message=>'Ajuste pedido.'
+,p_security_scheme=>wwv_flow_imp.id(7602510951198488)
+,p_internal_uid=>10942099852033822
+);
+wwv_flow_imp_page.create_page_process(
+ p_id=>wwv_flow_imp.id(10941869976033821)
+,p_process_sequence=>162
+,p_process_point=>'AFTER_SUBMIT'
+,p_process_type=>'NATIVE_PLSQL'
+,p_process_name=>'Submit selection'
+,p_static_id=>'do-submit'
+,p_process_sql_clob=>wwv_flow_string.join(wwv_flow_t_varchar2(
+'ocd_ui.guard_migration(:P81_MIGRATION_ID);',
+'ocd_lookup.submit(:P81_MIGRATION_ID);'))
+,p_process_clob_language=>'PLSQL'
+,p_error_display_location=>'INLINE_IN_NOTIFICATION'
+,p_process_when=>'SUBMIT_APPROVAL'
+,p_process_when_type=>'REQUEST_EQUALS_CONDITION'
+,p_process_success_message=>unistr('Enviado para aprova\00E7\00E3o.')
+,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
+,p_internal_uid=>10941869976033821
 );
 wwv_flow_imp_page.create_page_process(
  p_id=>wwv_flow_imp.id(9223039417279739)
@@ -9428,7 +9639,7 @@ wwv_flow_imp_page.create_page_plug(
   'output_as', 'HTML')).to_clob
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(10606979536341472)
+ p_id=>wwv_flow_imp.id(11007130176066011)
 ,p_branch_action=>'f?p=&APP_ID.:90:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'

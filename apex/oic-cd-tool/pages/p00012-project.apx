@@ -167,7 +167,7 @@ page 12 (
     pageItem P12_REQUIRE_REVIEW (
         type: selectList
         label {
-            label: Exigir revisão aprovada para produção
+            label: Exigir aprovação para produção (publicação e lookups)
         }
         lov {
             type: staticValues
@@ -190,6 +190,36 @@ page 12 (
         default {
             type: static
             staticValue: Y
+        }
+    )
+
+    pageItem P12_JUSTIFICATION (
+        type: textarea
+        label {
+            label: Justificativa para desligar a aprovação
+        }
+        layout {
+            sequence: 85
+            region: @form
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 3
+        }
+        validation {
+            maxLength: 3000
+        }
+        help {
+            helpText: Obrigatória ao mudar de Sim para Não. Só o administrador da plataforma pode desligar; o texto fica na auditoria.
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from dual where :P12_PROJECT_ID is not null and ocd_sec.is_platform_admin
+                ```
         }
     )
 
@@ -343,7 +373,8 @@ page 12 (
         source {
             plsqlCode:
                 ```plsql
-                ocd_admin.update_project(:P12_PROJECT_ID, :P12_NAME, :P12_OIC_PROJECT_CODE, :P12_NAME_FILTER, :P12_REQUIRE_REVIEW);
+                ocd_admin.update_project(:P12_PROJECT_ID, :P12_NAME, :P12_OIC_PROJECT_CODE, :P12_NAME_FILTER, :P12_REQUIRE_REVIEW,
+                                         :P12_JUSTIFICATION);
                 ```
         }
         execution {

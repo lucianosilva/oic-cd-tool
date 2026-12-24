@@ -50,9 +50,18 @@ Referência: [Call the Developer APIs with Authorization Code](https://docs.orac
 1. Em **Promover lookups**, escolha a lookup, a origem e o destino.
 2. A tela mostra o que é novo na origem, o que tem valor diferente e o que só existe no destino.
 3. Marque o que levar e ajuste valores, se o destino precisar de um valor próprio.
-4. **Aplicar**. Se o destino mudou depois da comparação, a ferramenta recusa e pede nova comparação. Um backup é guardado antes.
+4. Se o destino for produção e o projeto exigir aprovação, **Enviar para aprovação**. Um revisor que não preparou a seleção aprova ou pede ajuste. Mudar a seleção cancela a aprovação.
+5. **Aplicar**. Se o destino mudou depois da comparação, a ferramenta recusa e pede nova comparação. Um backup é guardado antes.
 
 ![Promoção de lookup](img/lookup-promotion.png)
+
+### Aprovação para produção
+
+Todo projeto nasce com **Exigir aprovação para produção = Sim**. Ela vale para publicação de versões e para lookups.
+
+- Só o **administrador da plataforma** desliga, e precisa escrever uma justificativa, que fica na auditoria (`APPROVAL_DISABLED`).
+- O administrador do projeto pode ligar de novo.
+- Com a exigência ativa na organização, só o administrador da plataforma muda o destino ou o estágio de um ambiente PROD.
 
 ## 6. Primeiro teste em um OIC real
 

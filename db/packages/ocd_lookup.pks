@@ -8,6 +8,14 @@ create or replace package ocd_lookup as
                        p_override_json clob default null);                               -- same roles as apply
   -- Marks all ONLY_SOURCE rows as ADD.
   procedure select_all_new(p_migration_id number);
+  -- Y when the target is PROD and the project requires approval.
+  function needs_approval_yn(p_migration_id number) return varchar2;
+  -- Sends the current selection for approval. Same roles as apply.
+  procedure submit(p_migration_id number);
+  -- p_status APPROVED or CHANGES_REQUESTED (note required). REVIEWER or PROJECT_ADMIN, never someone who
+  -- compared, selected or submitted it.
+  procedure decide(p_migration_id number, p_status varchar2, p_note varchar2 default null);
+  -- Refuses PROD without the required approval.
   -- Re-reads target, refuses if it changed since compare, backs it up as a snapshot, merges and writes.
   -- Rows not selected keep their target value; target-only rows are preserved.
   -- DEV: DEVELOPER or RELEASE_MANAGER. TEST/PROD: RELEASE_MANAGER. Returns deployment id.

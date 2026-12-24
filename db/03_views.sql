@@ -558,6 +558,14 @@ create or replace package body ocd_ui as
     tr('You cannot deactivate your own account.', 'Você não pode desativar a própria conta.');
     tr('The name filter applies only to loose integrations (no OIC project).', 'O filtro de nome só vale para integrações soltas (sem projeto OIC).');
     tr('You cannot manage environments of this organization.', 'Você não pode gerenciar ambientes desta organização.');
+    tr('Promoting to production needs approval of this selection.', 'Gravar em produção exige a aprovação desta seleção.');
+    tr('This selection is not waiting for approval.', 'Esta seleção não está aguardando aprovação.');
+    tr('You cannot approve a change you prepared.', 'Você não pode aprovar uma mudança que você preparou.');
+    tr('Say what needs to change.', 'Explique o que precisa ser ajustado.');
+    tr('Only a platform administrator can turn the production approval off.', 'Somente o administrador da plataforma pode desligar a aprovação para produção.');
+    tr('Write a justification (10 characters or more) to turn the approval off.', 'Escreva uma justificativa (10 caracteres ou mais) para desligar a aprovação.');
+    tr('Only a platform administrator can change where PROD points or its stage.', 'Somente o administrador da plataforma pode mudar o destino ou o estágio do ambiente de produção.');
+    tr('This service instance is registered as PROD.', 'Esta service instance já está cadastrada como produção.');
     tr('Production deployment needs an approved review for this version.', 'Publicar em produção exige uma revisão aprovada desta versão.');
     tr('The lookup already exists in the target. Use lookup promotion to move values.', 'A lookup já existe no destino. Use a Promoção de lookups para levar valores.');
     tr('The target integration is active. Deactivate it first or deploy with activation.', 'A integração de destino está ativa. Desative antes ou publique com ativação.');

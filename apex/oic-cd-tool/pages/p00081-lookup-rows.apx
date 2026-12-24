@@ -127,6 +127,14 @@ page 81 (
                     elsif r.t_stage = 'PROD' then
                         htp.p('<div class="ocd-note ocd-note--danger"><strong>O destino é PRODUÇÃO.</strong> Confira cada valor marcado antes de aplicar.</div>');
                     end if;
+                    if r.status = 'DRAFT' and ocd_lookup.needs_approval_yn(r.migration_id) = 'Y' then
+                        htp.p(case r.approval_status
+                            when 'PENDING' then '<div class="ocd-note ocd-note--info"><strong>Aguardando aprovação.</strong> Quem aprova é um revisor que não preparou esta seleção. Mudar a seleção cancela o pedido.</div>'
+                            when 'APPROVED' then '<div class="ocd-note ocd-note--ok"><strong>Seleção aprovada.</strong> Pode aplicar em produção. Qualquer mudança exige nova aprovação.</div>'
+                            when 'CHANGES_REQUESTED' then '<div class="ocd-note ocd-note--danger"><strong>Ajuste pedido:</strong> ' || apex_escape.html(r.decision_note) || '</div>'
+                            else '<div class="ocd-note ocd-note--info">Este projeto exige aprovação antes de gravar em produção. Marque as linhas e envie para aprovação.</div>'
+                        end);
+                    end if;
                 end loop;
                 ```
         }
@@ -325,7 +333,7 @@ page 81 (
             type: rowsReturned
             sqlQuery:
                 ```sql
-                select 1 from ocd_lookup_migrations m join ocd_environments e on e.env_id = m.target_env_id where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and e.stage = 'PROD'
+                select 1 from ocd_lookup_migrations m join ocd_environments e on e.env_id = m.target_env_id where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and e.stage = 'PROD' and (ocd_lookup.needs_approval_yn(m.migration_id) = 'N' or m.approval_status = 'APPROVED')
                 ```
         }
     )
@@ -416,6 +424,173 @@ page 81 (
         )
     )
 
+    button submit-approval (
+        buttonName: SUBMIT_APPROVAL
+        label: Enviar para aprovação
+        layout {
+            sequence: 112
+            region: @grid-region-buttons
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-send
+        }
+        behavior {
+            action: definedByDynamicAction
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and ocd_lookup.needs_approval_yn(m.migration_id) = 'Y' and m.approval_status in ('NONE','CHANGES_REQUESTED')
+                ```
+        }
+    )
+
+    button approve (
+        buttonName: APPROVE
+        label: Aprovar
+        layout {
+            sequence: 114
+            region: @grid-region-buttons
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: true
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-check
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and ocd_lookup.needs_approval_yn(m.migration_id) = 'Y' and m.approval_status = 'PENDING' and ocd_sec.current_user_id not in (m.created_by, nvl(m.submitted_by, 0)) and not exists (select 1 from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.changed_by = ocd_sec.current_user_id)
+                ```
+        }
+    )
+
+    button request-changes (
+        buttonName: REQUEST_CHANGES
+        label: Pedir ajuste
+        layout {
+            sequence: 116
+            region: @grid-region-buttons
+            slot: create
+        }
+        appearance {
+            buttonTemplate: @/text-with-icon
+            hot: false
+            templateOptions: [
+                #DEFAULT#
+                t-Button--iconLeft
+            ]
+            icon: fa-undo
+        }
+        behavior {
+            warnOnUnsavedChanges: doNotCheck
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and ocd_lookup.needs_approval_yn(m.migration_id) = 'Y' and m.approval_status = 'PENDING' and ocd_sec.current_user_id not in (m.created_by, nvl(m.submitted_by, 0)) and not exists (select 1 from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.changed_by = ocd_sec.current_user_id)
+                ```
+        }
+    )
+
+    region note-region (
+        name: Decisão
+        type: staticContent
+        layout {
+            sequence: 55
+            parentRegion: @grid-region
+            slot: subRegions
+        }
+        appearance {
+            template: @/blank-with-attributes
+            templateOptions: #DEFAULT#
+        }
+    )
+
+    pageItem P81_NOTE (
+        type: textarea
+        label {
+            label: Observação da decisão
+        }
+        layout {
+            sequence: 118
+            region: @note-region
+            slot: regionBody
+        }
+        appearance {
+            template: @/optional-floating
+            templateOptions: #DEFAULT#
+            height: 3
+        }
+        validation {
+            maxLength: 4000
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            type: rowsReturned
+            sqlQuery:
+                ```sql
+                select 1 from ocd_lookup_migrations m where m.migration_id = :P81_MIGRATION_ID and m.status = 'DRAFT' and ocd_lookup.needs_approval_yn(m.migration_id) = 'Y' and m.approval_status = 'PENDING' and ocd_sec.current_user_id not in (m.created_by, nvl(m.submitted_by, 0)) and not exists (select 1 from ocd_lookup_migration_rows x where x.migration_id = m.migration_id and x.changed_by = ocd_sec.current_user_id)
+                ```
+        }
+    )
+
+    dynamicAction submit-for-approval (
+        name: submit-for-approval
+        execution {
+            sequence: 145
+        }
+        when {
+            event: click
+            selectionType: button
+            button: @submit-approval
+        }
+
+        action run (
+            action: executeJsCode
+            settings {
+                jsCode:
+                    ```javascript
+                    if (!document.querySelector('#ocdLookupGrid .ocd-pick:checked')) { apex.message.alert('Marque pelo menos uma linha para levar ao destino.'); return; }
+                    ocd.save().then(function () { apex.submit({ request: 'SUBMIT_APPROVAL', showWait: true }); });
+                    ```
+            }
+            execution {
+                sequence: 10
+                fireOnInit: false
+            }
+        )
+    )
+
     process ajax-save (
         name: SAVE_SELECTION
         type: executeCode
@@ -462,6 +637,79 @@ page 81 (
         }
         serverSideCondition {
             whenButtonPressed: @select-new
+        }
+    )
+
+    process do-submit (
+        name: Submit selection
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_migration(:P81_MIGRATION_ID);
+                ocd_lookup.submit(:P81_MIGRATION_ID);
+                ```
+        }
+        execution {
+            sequence: 162
+        }
+        successMessage {
+            successMessage: Enviado para aprovação.
+        }
+        security {
+            authorizationScheme: @ctx-writer
+        }
+        serverSideCondition {
+            type: request=Value
+            value: SUBMIT_APPROVAL
+        }
+    )
+
+    process do-approve (
+        name: Approve selection
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_migration(:P81_MIGRATION_ID);
+                ocd_lookup.decide(:P81_MIGRATION_ID, 'APPROVED', :P81_NOTE);
+                ```
+        }
+        execution {
+            sequence: 164
+        }
+        successMessage {
+            successMessage: Seleção aprovada.
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            whenButtonPressed: @approve
+        }
+    )
+
+    process do-request-changes (
+        name: Request changes
+        type: executeCode
+        source {
+            plsqlCode:
+                ```plsql
+                ocd_ui.guard_migration(:P81_MIGRATION_ID);
+                ocd_lookup.decide(:P81_MIGRATION_ID, 'CHANGES_REQUESTED', :P81_NOTE);
+                ```
+        }
+        execution {
+            sequence: 166
+        }
+        successMessage {
+            successMessage: Ajuste pedido.
+        }
+        security {
+            authorizationScheme: @ctx-reviewer
+        }
+        serverSideCondition {
+            whenButtonPressed: @request-changes
         }
     )
 

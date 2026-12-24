@@ -173,7 +173,7 @@ list navigation-menu (
             ]
         }
         security {
-            authorizationScheme: @ctx-writer
+            authorizationScheme: @ctx-member
         }
     )
 

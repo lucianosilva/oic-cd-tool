@@ -214,6 +214,14 @@ create table ocd_lookup_migrations (
   target_hash   varchar2(64),   -- hash of target lookup at compare time (null = lookup absent)
   status        varchar2(10) default 'DRAFT' not null check (status in ('DRAFT','APPLIED','FAILED')),
   deployment_id number references ocd_deployments,
+  -- Required before writing to PROD when the project says so. Any change to the selection resets it.
+  approval_status varchar2(20) default 'NONE' not null
+                  check (approval_status in ('NONE','PENDING','APPROVED','CHANGES_REQUESTED')),
+  submitted_by  number references ocd_users,
+  submitted_at  timestamp with time zone,
+  decided_by    number references ocd_users,
+  decided_at    timestamp with time zone,
+  decision_note varchar2(4000 char),
   created_by    number not null references ocd_users,
   created_at    timestamp with time zone default systimestamp not null
 );
@@ -227,6 +235,7 @@ create table ocd_lookup_migration_rows (
   target_json   clob check (target_json is json),
   action        varchar2(6) default 'KEEP' not null check (action in ('ADD','UPDATE','KEEP')),
   override_json clob check (override_json is json),  -- edited values sent instead of source
+  changed_by    number references ocd_users,         -- last person to change the choice
   primary key (migration_id, row_no)
 );
 
