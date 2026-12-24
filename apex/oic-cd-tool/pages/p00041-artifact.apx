@@ -542,4 +542,136 @@ page 41 (
             }
         )
     )
+
+    region history (
+        name: Histórico de movimentação
+        type: classicReport
+        source {
+            location: localDatabase
+            type: sqlQuery
+            sqlQuery:
+                ```sql
+                select h.started_at, nvl(h.source_code, '-') || ' → ' || h.target_code as movement,
+                       decode(h.action, 'IMPORT_ADD', 'Publicação (novo)', 'IMPORT_REPLACE', 'Publicação (substituição)',
+                              'LOOKUP_MERGE', 'Promoção de lookup', 'ACTIVATE', 'Ativação', 'DEACTIVATE', 'Desativação') as action,
+                       nvl2(h.revision_no, 'r' || h.revision_no, null) as revision, nullif(h.oic_version, '-') as oic_version,
+                       decode(h.status, 'SUCCESS', 'Sucesso', 'FAILED', 'Falhou', 'Em andamento') as status,
+                       h.requested_by_name, h.error_message
+                  from ocd_v_artifact_history h
+                  join ocd_artifacts a on a.artifact_type = h.artifact_type and a.identifier = h.identifier
+                 where a.artifact_id = :P41_ARTIFACT_ID
+                   and h.project_id = ocd_ui.ctx_project
+                 order by h.deployment_id desc
+                ```
+        }
+        layout {
+            sequence: 170
+            slot: body
+        }
+        appearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Region--noPadding
+                t-Region--scrollBody
+            ]
+        }
+        componentAppearance {
+            template: @/standard
+            templateOptions: [
+                #DEFAULT#
+                t-Report--stretch
+                t-Report--altRowsDefault
+                t-Report--rowHighlight
+            ]
+            showNullValuesAs: -
+        }
+        pagination {
+            type: rowRangesXToYOfZWithPagination
+        }
+        messages {
+            whenNoDataFound: Este artefato ainda não foi movimentado por esta aplicação.
+        }
+
+        column STARTED_AT (
+            heading {
+                heading: Quando
+                alignment: start
+            }
+            layout {
+                sequence: 10
+            }
+        )
+
+        column MOVEMENT (
+            heading {
+                heading: De → para
+                alignment: start
+            }
+            layout {
+                sequence: 20
+            }
+        )
+
+        column ACTION (
+            heading {
+                heading: Operação
+                alignment: start
+            }
+            layout {
+                sequence: 30
+            }
+        )
+
+        column REVISION (
+            heading {
+                heading: Versão guardada
+                alignment: start
+            }
+            layout {
+                sequence: 40
+            }
+        )
+
+        column OIC_VERSION (
+            heading {
+                heading: Versão OIC
+                alignment: start
+            }
+            layout {
+                sequence: 50
+            }
+        )
+
+        column STATUS (
+            heading {
+                heading: Resultado
+                alignment: start
+            }
+            layout {
+                sequence: 60
+            }
+        )
+
+        column REQUESTED_BY_NAME (
+            heading {
+                heading: Quem
+                alignment: start
+            }
+            layout {
+                sequence: 70
+            }
+        )
+
+        column ERROR_MESSAGE (
+            heading {
+                heading: Erro
+                alignment: start
+            }
+            layout {
+                sequence: 80
+            }
+        )
+    )
+
 )

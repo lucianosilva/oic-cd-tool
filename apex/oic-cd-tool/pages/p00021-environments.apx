@@ -140,9 +140,12 @@ page 21 (
                        case when pe.env_id is not null then ocd_ui.badge('Vinculado', 'ok') else ocd_ui.badge('Não vinculado', 'muted') end as linked,
                        case when pe.env_id is null then 'Vincular' end as link_action,
                        case when pe.env_id is not null then 'Desvincular' end as unlink_action,
-                       'Editar' as edit_action
+                       'Editar' as edit_action,
+                       a.last_refresh_at, a.last_deploy_at,
+                       decode(a.last_deploy_status, 'SUCCESS', 'Sucesso', 'FAILED', 'Falhou', 'RUNNING', 'Em andamento') as last_deploy_status
                   from ocd_environments e
                   left join ocd_project_environments pe on pe.env_id = e.env_id and pe.project_id = ocd_ui.ctx_project
+                  left join ocd_v_env_activity a on a.env_id = e.env_id
                  where e.org_id = ocd_ui.ctx_org
                  order by decode(e.stage, 'DEV', 1, 'TEST', 2, 3), e.code
                 ```
@@ -193,6 +196,36 @@ page 21 (
             }
             security {
                 escapeSpecialChars: false
+            }
+        )
+
+        column LAST_REFRESH_AT (
+            heading {
+                heading: Última atualização
+                alignment: start
+            }
+            layout {
+                sequence: 200
+            }
+        )
+
+        column LAST_DEPLOY_AT (
+            heading {
+                heading: Última publicação
+                alignment: start
+            }
+            layout {
+                sequence: 210
+            }
+        )
+
+        column LAST_DEPLOY_STATUS (
+            heading {
+                heading: Resultado
+                alignment: start
+            }
+            layout {
+                sequence: 220
             }
         )
 

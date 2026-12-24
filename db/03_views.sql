@@ -64,6 +64,33 @@ select d.deployment_id, d.project_id, d.snapshot_id, d.artifact_type, d.identifi
   join ocd_users u on u.user_id = d.requested_by
   left join ocd_snapshots s on s.snapshot_id = d.snapshot_id;
 
+-- Every movement of an artifact: deployments, activations and lookup promotions, with where it came from.
+create or replace view ocd_v_artifact_history as
+select d.deployment_id, d.project_id, d.artifact_type, d.identifier, d.oic_version, d.action, d.status,
+       coalesce(m.source_env_id, s.source_env_id) as source_env_id, se.code as source_code, se.stage as source_stage,
+       d.target_env_id, te.code as target_code, te.stage as target_stage, s.revision_no,
+       d.requested_by, u.full_name as requested_by_name, d.started_at, d.finished_at,
+       case when d.status = 'FAILED' then dbms_lob.substr(d.response, 1000, 1) end as error_message
+  from ocd_deployments d
+  join ocd_environments te on te.env_id = d.target_env_id
+  join ocd_users u on u.user_id = d.requested_by
+  left join ocd_snapshots s on s.snapshot_id = d.snapshot_id
+  left join ocd_lookup_migrations m on m.deployment_id = d.deployment_id
+  left join ocd_environments se on se.env_id = coalesce(m.source_env_id, s.source_env_id);
+
+-- When each environment was last read (refresh) and last written (deployment or promotion).
+create or replace view ocd_v_env_activity as
+select e.env_id, e.org_id, r.at_time as last_refresh_at, r.username as last_refresh_by,
+       d.started_at as last_deploy_at, u.full_name as last_deploy_by, d.status as last_deploy_status
+  from ocd_environments e
+  left join lateral (select a.at_time, a.username from ocd_audit_log a
+                      where a.env_id = e.env_id and a.action = 'REFRESH'
+                      order by a.audit_id desc fetch first 1 row only) r on 1 = 1
+  left join lateral (select x.started_at, x.requested_by, x.status from ocd_deployments x
+                      where x.target_env_id = e.env_id
+                      order by x.deployment_id desc fetch first 1 row only) d on 1 = 1
+  left join ocd_users u on u.user_id = d.requested_by;
+
 -- Where to send the browser back to after the identity domain redirects to the ORDS callback (db/04_ords.sql).
 declare
   e_exists exception;
@@ -411,6 +438,18 @@ create or replace package body ocd_ui as
     l_name  ocd_environments.name%type;
     l_code  ocd_environments.code%type;
     l_stage ocd_environments.stage%type;
+    function activity return varchar2 is
+      l_text varchar2(1000);
+    begin
+      for a in (select * from ocd_v_env_activity where env_id = ctx_env) loop
+        l_text := '<br>Última atualização dos artefatos: '
+               || nvl(to_char(a.last_refresh_at, 'DD/MM/YYYY HH24:MI') || ' por ' || apex_escape.html(a.last_refresh_by), 'nunca')
+               || ' · Última publicação: '
+               || nvl(to_char(a.last_deploy_at, 'DD/MM/YYYY HH24:MI')
+                      || case a.last_deploy_status when 'FAILED' then ' (<strong>falhou</strong>)' end, 'nenhuma');
+      end loop;
+      return l_text;
+    end;
   begin
     if ctx_project is null then
       htp.p('<div class="ocd-note ocd-note--warn">Você ainda não participa de nenhum projeto. '
@@ -425,11 +464,12 @@ create or replace package body ocd_ui as
     select name, code, stage into l_name, l_code, l_stage from ocd_environments where env_id = ctx_env;
     if ocd_oauth.has_token(ctx_env) then
       htp.p('<div class="ocd-note ocd-note--ok">' || stage_badge(l_stage, l_code) || ' '
-            || apex_escape.html(l_name) || ' · conectado com o seu usuário do OIC.</div>');
+            || apex_escape.html(l_name) || ' · conectado com o seu usuário do OIC.' || activity || '</div>');
     else
       htp.p('<div class="ocd-note ocd-note--warn">' || stage_badge(l_stage, l_code) || ' '
             || apex_escape.html(l_name) || ' · <strong>você ainda não autorizou este ambiente.</strong> '
-            || 'Use o botão <strong>Conectar ao OIC</strong> na página Visão geral para baixar, versionar ou publicar.</div>');
+            || 'Use o botão <strong>Conectar ao OIC</strong> na página Visão geral para baixar, versionar ou publicar.'
+            || activity || '</div>');
     end if;
   end;
 

@@ -63,6 +63,13 @@ Todo projeto nasce com **Exigir aprovação para produção = Sim**. Ela vale pa
 - O administrador do projeto pode ligar de novo.
 - Com a exigência ativa na organização, só o administrador da plataforma muda o destino ou o estágio de um ambiente PROD.
 
+### Movimentação entre ambientes
+
+A publicação vale em qualquer direção (DEV → TEST, DEV → PROD, TEST → PROD e o caminho de volta). Gravar em PROD exige aprovação quando o projeto pedir.
+
+- A página de cada artefato mostra o **histórico de movimentação**: de onde para onde, quando, quem, resultado e o erro, se falhou.
+- A página **Ambientes** e o aviso no topo das páginas mostram a última atualização dos artefatos e a última publicação.
+
 ## 6. Primeiro teste em um OIC real
 
 Faça em um ambiente de **desenvolvimento**, com artefatos descartáveis, nesta ordem:

@@ -33,7 +33,7 @@ prompt APPLICATION 100 - OIC CD Tool
 -- Application Export:
 --   Application:     100
 --   Name:            OIC CD Tool
---   Date and Time:   03:01 Thursday December 24, 2026
+--   Date and Time:   14:03 Thursday December 24, 2026
 --   Exported By:     OCD
 --   Flashback:       0
 --   Export Type:     Application Export
@@ -41,7 +41,7 @@ prompt APPLICATION 100 - OIC CD Tool
 --       Items:                  103
 --       Validations:             10
 --       Processes:               60
---       Regions:                 85
+--       Regions:                 86
 --       Buttons:                 61
 --       Dynamic Actions:         20
 --     Shared Components:
@@ -106,7 +106,7 @@ wwv_imp_workspace.create_flow(
 ,p_error_handling_function=>'ocd_ui.handle_error'
 ,p_modernization_available=>'Y'
 ,p_file_prefix=>nvl(wwv_flow_application_install.get_static_app_file_prefix,'')
-,p_files_version=>2461399030117
+,p_files_version=>2461399140351
 ,p_print_server_type=>'NATIVE'
 ,p_file_storage=>'DB'
 ,p_is_pwa=>'Y'
@@ -1211,7 +1211,7 @@ wwv_flow_imp_shared.create_theme(
 ,p_default_required_label=>1610598484065263269
 ,p_default_navbar_list_template=>2849019392706229583
 ,p_file_prefix=>nvl(wwv_flow_application_install.get_static_theme_file_prefix(42),'#APEX_FILES#themes/theme_42/26.1/')
-,p_files_version=>2461399030118
+,p_files_version=>2461399140351
 ,p_icon_library=>'FONTAPEX'
 ,p_javascript_file_urls=>wwv_flow_string.join(wwv_flow_t_varchar2(
 '#APEX_FILES#libraries/apex/#MIN_DIRECTORY#widget.stickyWidget#MIN#.js?v=#APEX_VERSION#',
@@ -2122,7 +2122,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11002161386065741)
+ p_id=>wwv_flow_imp.id(11210543056064929)
 ,p_branch_action=>'f?p=&APP_ID.:1:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -3152,7 +3152,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11002917171065798)
+ p_id=>wwv_flow_imp.id(11211383249064986)
 ,p_branch_action=>'f?p=&APP_ID.:13:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -3703,7 +3703,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11003314225065801)
+ p_id=>wwv_flow_imp.id(11211759349064990)
 ,p_branch_action=>'f?p=&APP_ID.:20:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -3863,9 +3863,12 @@ wwv_flow_imp_page.create_report_region(
 unistr('       case when pe.env_id is not null then ocd_ui.badge(''Vinculado'', ''ok'') else ocd_ui.badge(''N\00E3o vinculado'', ''muted'') end as linked,'),
 '       case when pe.env_id is null then ''Vincular'' end as link_action,',
 '       case when pe.env_id is not null then ''Desvincular'' end as unlink_action,',
-'       ''Editar'' as edit_action',
+'       ''Editar'' as edit_action,',
+'       a.last_refresh_at, a.last_deploy_at,',
+'       decode(a.last_deploy_status, ''SUCCESS'', ''Sucesso'', ''FAILED'', ''Falhou'', ''RUNNING'', ''Em andamento'') as last_deploy_status',
 '  from ocd_environments e',
 '  left join ocd_project_environments pe on pe.env_id = e.env_id and pe.project_id = ocd_ui.ctx_project',
+'  left join ocd_v_env_activity a on a.env_id = e.env_id',
 ' where e.org_id = ocd_ui.ctx_org',
 ' order by decode(e.stage, ''DEV'', 1, ''TEST'', 2, 3), e.code'))
 ,p_ajax_enabled=>'Y'
@@ -3922,6 +3925,36 @@ wwv_flow_imp_page.create_report_columns(
 ,p_column_display_sequence=>10
 ,p_hidden_column=>'Y'
 ,p_derived_column=>'N'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11203645469056015)
+,p_column_alias=>'LAST_DEPLOY_AT'
+,p_column_display_sequence=>210
+,p_column_heading=>unistr('\00DAltima publica\00E7\00E3o')
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11203745428056015)
+,p_column_alias=>'LAST_DEPLOY_STATUS'
+,p_column_display_sequence=>220
+,p_column_heading=>'Resultado'
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11203512280056015)
+,p_column_alias=>'LAST_REFRESH_AT'
+,p_column_display_sequence=>200
+,p_column_heading=>unistr('\00DAltima atualiza\00E7\00E3o')
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
 );
 wwv_flow_imp_page.create_report_columns(
  p_id=>wwv_flow_imp.id(7816241994216437)
@@ -5421,7 +5454,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11004423966065867)
+ p_id=>wwv_flow_imp.id(11212898315065053)
 ,p_branch_action=>'f?p=&APP_ID.:40:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -5588,6 +5621,122 @@ wwv_flow_imp_page.create_page_plug(
 ,p_attributes=>wwv_flow_t_plugin_attributes(wwv_flow_t_varchar2(
   'expand_shortcuts', 'N',
   'output_as', 'HTML')).to_clob
+);
+wwv_flow_imp_page.create_report_region(
+ p_id=>wwv_flow_imp.id(11204930623056068)
+,p_name=>unistr('Hist\00F3rico de movimenta\00E7\00E3o')
+,p_static_id=>'history'
+,p_template=>4073835273271169698
+,p_display_sequence=>170
+,p_region_template_options=>'#DEFAULT#:t-Region--noPadding:t-Region--scrollBody'
+,p_component_template_options=>'#DEFAULT#:t-Report--stretch:t-Report--altRowsDefault:t-Report--rowHighlight'
+,p_source_type=>'NATIVE_SQL_REPORT'
+,p_query_type=>'SQL'
+,p_source=>wwv_flow_string.join(wwv_flow_t_varchar2(
+unistr('select h.started_at, nvl(h.source_code, ''-'') || '' \2192 '' || h.target_code as movement,'),
+unistr('       decode(h.action, ''IMPORT_ADD'', ''Publica\00E7\00E3o (novo)'', ''IMPORT_REPLACE'', ''Publica\00E7\00E3o (substitui\00E7\00E3o)'','),
+unistr('              ''LOOKUP_MERGE'', ''Promo\00E7\00E3o de lookup'', ''ACTIVATE'', ''Ativa\00E7\00E3o'', ''DEACTIVATE'', ''Desativa\00E7\00E3o'') as action,'),
+'       nvl2(h.revision_no, ''r'' || h.revision_no, null) as revision, nullif(h.oic_version, ''-'') as oic_version,',
+'       decode(h.status, ''SUCCESS'', ''Sucesso'', ''FAILED'', ''Falhou'', ''Em andamento'') as status,',
+'       h.requested_by_name, h.error_message',
+'  from ocd_v_artifact_history h',
+'  join ocd_artifacts a on a.artifact_type = h.artifact_type and a.identifier = h.identifier',
+' where a.artifact_id = :P41_ARTIFACT_ID',
+'   and h.project_id = ocd_ui.ctx_project',
+' order by h.deployment_id desc'))
+,p_ajax_enabled=>'Y'
+,p_lazy_loading=>false
+,p_query_row_template=>2540130677583398057
+,p_query_num_rows=>15
+,p_query_options=>'DERIVED_REPORT_COLUMNS'
+,p_query_show_nulls_as=>'-'
+,p_query_no_data_found=>unistr('Este artefato ainda n\00E3o foi movimentado por esta aplica\00E7\00E3o.')
+,p_query_num_rows_type=>'ROW_RANGES_WITH_LINKS'
+,p_pagination_display_position=>'BOTTOM_RIGHT'
+,p_csv_output=>'N'
+,p_prn_output=>'N'
+,p_sort_null=>'L'
+,p_plug_query_strip_html=>'N'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205294915056068)
+,p_column_alias=>'ACTION'
+,p_column_display_sequence=>30
+,p_column_heading=>unistr('Opera\00E7\00E3o')
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205769703056069)
+,p_column_alias=>'ERROR_MESSAGE'
+,p_column_display_sequence=>80
+,p_column_heading=>'Erro'
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205182979056068)
+,p_column_alias=>'MOVEMENT'
+,p_column_display_sequence=>20
+,p_column_heading=>unistr('De \2192 para')
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205422448056068)
+,p_column_alias=>'OIC_VERSION'
+,p_column_display_sequence=>50
+,p_column_heading=>unistr('Vers\00E3o OIC')
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205659502056069)
+,p_column_alias=>'REQUESTED_BY_NAME'
+,p_column_display_sequence=>70
+,p_column_heading=>'Quem'
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205321532056068)
+,p_column_alias=>'REVISION'
+,p_column_display_sequence=>40
+,p_column_heading=>unistr('Vers\00E3o guardada')
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205062970056068)
+,p_column_alias=>'STARTED_AT'
+,p_column_display_sequence=>10
+,p_column_heading=>'Quando'
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
+);
+wwv_flow_imp_page.create_report_columns(
+ p_id=>wwv_flow_imp.id(11205511574056068)
+,p_column_alias=>'STATUS'
+,p_column_display_sequence=>60
+,p_column_heading=>'Resultado'
+,p_heading_alignment=>'LEFT'
+,p_disable_sort_column=>'N'
+,p_derived_column=>'N'
+,p_include_in_export=>'Y'
 );
 wwv_flow_imp_page.create_page_plug(
  p_id=>wwv_flow_imp.id(7826500925216471)
@@ -5838,7 +5987,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11004607129065869)
+ p_id=>wwv_flow_imp.id(11213034180065108)
 ,p_branch_action=>'f?p=&APP_ID.:41:&SESSION.::&DEBUG.::P41_ARTIFACT_ID:&P41_ARTIFACT_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -6840,7 +6989,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11005279543065923)
+ p_id=>wwv_flow_imp.id(11213604632065113)
 ,p_branch_action=>'f?p=&APP_ID.:51:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -7074,7 +7223,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11005481760065924)
+ p_id=>wwv_flow_imp.id(11213860172065115)
 ,p_branch_action=>'f?p=&APP_ID.:61:&SESSION.::&DEBUG.:61:P61_REVIEW_ID:&P52_REVIEW_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -7389,7 +7538,7 @@ wwv_flow_imp_page.create_report_columns(
 ,p_include_in_export=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11005617405065925)
+ p_id=>wwv_flow_imp.id(11214046122065182)
 ,p_branch_action=>'f?p=&APP_ID.:60:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -7825,7 +7974,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11005800460065974)
+ p_id=>wwv_flow_imp.id(11214267466065187)
 ,p_branch_action=>'f?p=&APP_ID.:61:&SESSION.::&DEBUG.::P61_REVIEW_ID:&P61_REVIEW_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8216,7 +8365,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11006078589065976)
+ p_id=>wwv_flow_imp.id(11214420795065189)
 ,p_branch_action=>'f?p=&APP_ID.:71:&SESSION.::&DEBUG.::P71_DEPLOYMENT_ID:&P70_RESULT.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8225,7 +8374,7 @@ wwv_flow_imp_page.create_page_branch(
 ,p_branch_condition=>'DEPLOY,DEPLOY_PROD'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11006100844065976)
+ p_id=>wwv_flow_imp.id(11214545008065189)
 ,p_branch_action=>'f?p=&APP_ID.:70:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8795,7 +8944,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_grid_new_row=>'Y'
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11006580184066007)
+ p_id=>wwv_flow_imp.id(11214988041065229)
 ,p_branch_action=>'f?p=&APP_ID.:81:&SESSION.::&DEBUG.::P81_MIGRATION_ID:&P80_RESULT.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -8803,7 +8952,7 @@ wwv_flow_imp_page.create_page_branch(
 ,p_branch_sequence=>120
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11006678367066008)
+ p_id=>wwv_flow_imp.id(11215056170065229)
 ,p_branch_action=>'f?p=&APP_ID.:80:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -9247,7 +9396,7 @@ wwv_flow_imp_page.create_page_button(
 ,p_security_scheme=>wwv_flow_imp.id(7602323167198487)
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11006917488066010)
+ p_id=>wwv_flow_imp.id(11215230424065233)
 ,p_branch_action=>'f?p=&APP_ID.:81:&SESSION.::&DEBUG.::P81_MIGRATION_ID:&P81_MIGRATION_ID.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'
@@ -9639,7 +9788,7 @@ wwv_flow_imp_page.create_page_plug(
   'output_as', 'HTML')).to_clob
 );
 wwv_flow_imp_page.create_page_branch(
- p_id=>wwv_flow_imp.id(11007130176066011)
+ p_id=>wwv_flow_imp.id(11215405861065234)
 ,p_branch_action=>'f?p=&APP_ID.:90:&SESSION.::&DEBUG.&success_msg=#SUCCESS_MSG#'
 ,p_branch_point=>'AFTER_PROCESSING'
 ,p_branch_type=>'REDIRECT_URL'

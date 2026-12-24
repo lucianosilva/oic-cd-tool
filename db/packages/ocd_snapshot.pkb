@@ -510,6 +510,7 @@ create or replace package body ocd_snapshot as
     l_sha     varchar2(64);
     l_last    ocd_snapshots.content_sha256%type;
     l_last_id number;
+    l_last_env number;
     l_rev     number;
     l_id      number;
   begin
@@ -524,7 +525,7 @@ create or replace package body ocd_snapshot as
     select project_id into l_project from ocd_projects where project_id = p_project_id for update;
 
     begin
-      select snapshot_id, content_sha256, revision_no into l_last_id, l_last, l_rev
+      select snapshot_id, content_sha256, revision_no, source_env_id into l_last_id, l_last, l_rev, l_last_env
         from ocd_snapshots
        where project_id = p_project_id and artifact_type = p_artifact_type and identifier = p_identifier
        order by revision_no desc
@@ -532,7 +533,8 @@ create or replace package body ocd_snapshot as
     exception
       when no_data_found then l_rev := 0;
     end;
-    if p_dedupe and l_last = l_sha then return l_last_id; end if;
+    -- The same bytes read from another environment are a new version: the history needs the real origin.
+    if p_dedupe and l_last = l_sha and nvl(l_last_env, -1) = nvl(p_source_env_id, -1) then return l_last_id; end if;
 
     insert into ocd_snapshots (project_id, artifact_type, identifier, oic_version, revision_no, source_env_id,
                                file_name, content, content_sha256, message, created_by)

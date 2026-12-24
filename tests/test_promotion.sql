@@ -10,7 +10,8 @@ declare
 
   l_org number; l_org2 number; l_prj number; l_prj_other number; l_prj_org2 number;
   l_padmin number; l_dev number; l_rel number; l_rev number; l_view number; l_tmp number;
-  l_dev_env number; l_prod_env number; l_org2_env number;
+  l_dev_env number; l_prod_env number; l_org2_env number; l_test_env number;
+  l_envs sys.odcinumberlist; l_snap_x number; l_snap_y number;
   l_s100 number; l_s101 number; l_bad number; l_lk_snap number; l_dep number; l_mig number; l_review number;
   l_art number; l_n number; l_row number; l_hash raw(64); l_backup number;
   l_json clob; l_zip blob; l_dummy clob;
@@ -440,6 +441,58 @@ begin
   ocd_admin.update_project(l_prj, 'Orders', null, null, 'Y');
   select count(*) into l_n from ocd_audit_log where project_id = l_prj and action = 'APPROVAL_ENABLED';
   t(l_n = 1, 'project admin can turn approval on again');
+
+  ---------------------------------------------------------------------------- any direction, with history
+  sign_in('admin');
+  l_test_env := ocd_admin.save_environment(null, l_org, 'TEST', 'TEST', 'TEST', c_mock || '/test', 'inst-test',
+                                           c_mock || '/test', 'cid', 'secret', 'scope');
+  ocd_admin.link_environment(l_prj, l_test_env);
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/dev/__reset', p_http_method => 'POST');
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/test/__reset', p_http_method => 'POST');
+  l_dummy := apex_web_service.make_rest_request(p_url => c_mock || '/prod/__reset', p_http_method => 'POST');
+  l_envs := sys.odcinumberlist(l_dev_env, l_test_env, l_prod_env);
+  for i in 1 .. 3 loop authorize(l_envs(i)); end loop;
+  for i in 1 .. 3 loop l_n := ocd_sync.refresh(l_prj, l_envs(i)); end loop;
+  commit;
+
+  for i in 1 .. 3 loop
+    l_snap_x := ocd_snapshot.capture(l_prj, artifact(l_envs(i), 'INTEGRATION', 'ORDER_SYNC', '01.00.0000'),
+                                     'direction test ' || i);
+    l_review := ocd_review.open_review(l_prj, l_snap_x, 'direction test ' || i);
+    sign_in('t3_rev');
+    ocd_review.decide(l_review, 'APPROVED');
+    sign_in('admin');
+    commit;
+    for j in 1 .. 3 loop
+      if i != j then
+        l_dep := ocd_deploy.deploy(l_prj, l_snap_x, l_envs(j), 'Y');
+        select count(*) into l_n from ocd_v_artifact_history
+         where deployment_id = l_dep and status = 'SUCCESS' and source_env_id = l_envs(i)
+           and target_env_id = l_envs(j) and source_code is not null and target_code is not null;
+        t(l_n = 1, 'deploy and history, direction ' || i || ' to ' || j || ' (1=DEV 2=TEST 3=PROD)');
+      end if;
+    end loop;
+  end loop;
+
+  select count(*) into l_n from ocd_v_artifact_history
+   where project_id = l_prj and artifact_type = 'LOOKUP' and action = 'LOOKUP_MERGE'
+     and source_env_id is not null and source_env_id != target_env_id;
+  t(l_n > 0, 'lookup promotions record origin and destination');
+
+  -- Identical content captured in another environment is a different movement origin.
+  l_snap_x := ocd_snapshot.store(l_prj, 'LIBRARY', 'T3LIB', '01.00.0000', l_dev_env, 'a.jar',
+                                 to_blob(utl_raw.cast_to_raw('same bytes')), 'dev');
+  l_snap_y := ocd_snapshot.store(l_prj, 'LIBRARY', 'T3LIB', '01.00.0000', l_test_env, 'a.jar',
+                                 to_blob(utl_raw.cast_to_raw('same bytes')), 'test');
+  t(l_snap_x != l_snap_y, 'same content from another environment keeps its own origin');
+  t(ocd_snapshot.store(l_prj, 'LIBRARY', 'T3LIB', '01.00.0000', l_test_env, 'a.jar',
+                       to_blob(utl_raw.cast_to_raw('same bytes')), 'again') = l_snap_y,
+    'same content from the same environment is not duplicated');
+
+  select count(*) into l_n from ocd_v_env_activity
+   where env_id in (l_dev_env, l_test_env, l_prod_env)
+     and last_refresh_at is not null and last_refresh_by is not null and last_deploy_at is not null;
+  t(l_n = 3, 'each environment shows its last refresh and deployment');
 
   sign_in('admin');
   cleanup;
